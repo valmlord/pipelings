@@ -1,6 +1,6 @@
 /* Each movement has its own element: two animations on one `transform`
-   override each other. The button never moves, so a jump cannot slip away
-   from the cursor. */
+   override each other. The jump does not move the button, so it cannot slip
+   away from the cursor. */
 .pipeling {
   position: relative;
   cursor: pointer;
@@ -38,7 +38,8 @@
 
 .pipeling-bubble {
   position: absolute;
-  /* Clears the 22px jump of the figure below. */
+  /* Close to the head at rest. At the top of a jump the head can pass behind
+     the bubble. */
   bottom: calc(100% + 20px);
   left: 50%;
   z-index: 1;
