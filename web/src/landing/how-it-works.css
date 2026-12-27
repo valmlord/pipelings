@@ -1,0 +1,188 @@
+/* The end caps are the side borders. */
+.tube {
+  height: 2.5rem;
+  overflow: hidden;
+  border: 2px solid #7dd3fc;
+  border-inline: 10px solid #0284c7;
+  border-radius: 0.75rem;
+  background: #e0f2fe;
+}
+
+/* As wide as the tube, so moving it by N% puts the pill at N% of the tube.
+   It rests at the first stop. */
+.tube-track {
+  position: relative;
+  height: 100%;
+  transform: translateX(10%);
+}
+
+.tube-pill {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  padding: 0.125rem 0.625rem;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 0.75rem;
+  transform: translate(-50%, -50%);
+}
+
+/* The pill and the reactions share one 9s timeline: they start together, so the
+   percentages below refer to the same moments. */
+@media (prefers-reduced-motion: no-preference) {
+  .tube-track {
+    animation: tube-travel 9s linear infinite;
+  }
+
+  .tube-steps [data-stage="plan"] {
+    animation: stage-plan 9s linear infinite;
+  }
+
+  .tube-steps [data-stage="build"] {
+    animation: stage-build 9s linear infinite;
+  }
+
+  .tube-steps [data-stage="test"] {
+    animation: stage-test 9s linear infinite;
+  }
+
+  .tube-steps [data-stage="review"] {
+    animation: stage-review 9s linear infinite;
+  }
+
+  .tube-steps [data-stage="ship"] {
+    animation: stage-ship 9s linear infinite;
+  }
+}
+
+/* Stops: Plan 10%, Build 30%, Test 50%, Review 70%, Ship 90%.
+   From Review the task is sent back to Build once. */
+@keyframes tube-travel {
+  0% {
+    transform: translateX(2%);
+    opacity: 0;
+  }
+  3% {
+    transform: translateX(2%);
+    opacity: 1;
+  }
+  10%,
+  13% {
+    transform: translateX(10%);
+  }
+  21%,
+  24% {
+    transform: translateX(30%);
+  }
+  32%,
+  35% {
+    transform: translateX(50%);
+  }
+  43%,
+  58% {
+    transform: translateX(70%);
+  }
+  67%,
+  70% {
+    transform: translateX(30%);
+  }
+  78% {
+    transform: translateX(50%);
+  }
+  85% {
+    transform: translateX(70%);
+  }
+  92% {
+    transform: translateX(90%);
+  }
+  97% {
+    transform: translateX(90%);
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(98%);
+    opacity: 0;
+  }
+}
+
+@keyframes stage-plan {
+  0%,
+  10%,
+  13%,
+  100% {
+    transform: translateY(0);
+  }
+  11.5% {
+    transform: translateY(-10px);
+  }
+}
+
+@keyframes stage-build {
+  0%,
+  21%,
+  24%,
+  67%,
+  70%,
+  100% {
+    transform: translateY(0);
+  }
+  22.5%,
+  68.5% {
+    transform: translateY(-10px);
+  }
+}
+
+@keyframes stage-test {
+  0%,
+  32%,
+  35%,
+  76.5%,
+  79.5%,
+  100% {
+    transform: translateY(0);
+  }
+  33.5%,
+  78% {
+    transform: translateY(-10px);
+  }
+}
+
+/* A head shake while the task is rejected, then a hop when it passes. */
+@keyframes stage-review {
+  0%,
+  43%,
+  58%,
+  83.5%,
+  86.5%,
+  100% {
+    transform: translate(0, 0);
+  }
+  45%,
+  49%,
+  53% {
+    transform: translate(-5px, 0);
+  }
+  47%,
+  51%,
+  55% {
+    transform: translate(5px, 0);
+  }
+  85% {
+    transform: translate(0, -10px);
+  }
+}
+
+@keyframes stage-ship {
+  0%,
+  92%,
+  94.5%,
+  97%,
+  100% {
+    transform: translateY(0);
+  }
+  93.25%,
+  95.75% {
+    transform: translateY(-14px);
+  }
+}
