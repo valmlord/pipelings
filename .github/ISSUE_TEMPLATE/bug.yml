@@ -1,0 +1,25 @@
+name: Bug
+description: Something does not work as it should
+title: "fix(scope): "
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What is wrong, and what should happen instead.
+    validations:
+      required: true
+  - type: textarea
+    id: when-it-happens
+    attributes:
+      label: When it happens
+      description: The steps, data or device that show it. Say so if it was not reproduced.
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Evidence, a suspected cause, links. "None" when there are none.
+    validations:
+      required: true
