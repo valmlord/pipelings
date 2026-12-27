@@ -1,0 +1,25 @@
+name: Feature
+description: A new behaviour or a change that is not a bug
+title: "feat(scope): "
+body:
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: Who needs this and what is wrong or missing today.
+    validations:
+      required: true
+  - type: textarea
+    id: agreed-behaviour
+    attributes:
+      label: Agreed behaviour
+      description: What will be true when it is done, as statements that can be checked.
+    validations:
+      required: true
+  - type: textarea
+    id: plan
+    attributes:
+      label: Plan
+      description: The steps, numbered.
+    validations:
+      required: true
