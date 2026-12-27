@@ -1,0 +1,18 @@
+{
+	admin off
+	persist_config off
+}
+:8080 {
+	root * /srv/www/current
+	encode zstd gzip
+	header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+	# A missing asset must not be remembered as immutable: a rollback can bring that file back.
+	@hashedAsset {
+		path /assets/*
+		file
+	}
+	header @hashedAsset Cache-Control "public, max-age=31536000, immutable"
+	@unhashed not path /assets/*
+	header @unhashed Cache-Control no-cache
+	file_server
+}
