@@ -1,0 +1,164 @@
+/* Each movement has its own element: two animations on one `transform`
+   override each other. The jump does not move the button, so it cannot slip
+   away from the cursor. */
+.pipeling {
+  position: relative;
+  cursor: pointer;
+}
+
+/* The bubble of the active figure must be drawn over its neighbours. */
+.pipeling:hover,
+.pipeling:focus-visible {
+  z-index: 1;
+}
+
+.pipeling-jump,
+.pipeling-bob {
+  display: block;
+}
+
+.pipeling-bob {
+  width: 100%;
+  overflow: visible;
+}
+
+.pipeling-blink {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}
+
+.pipeling-pupils {
+  transform: translate(calc(var(--gaze-x) * 3px), calc(var(--gaze-y) * 3px));
+}
+
+/* User units of the viewBox: the centre of the hand. */
+.pipeling-hand-prop {
+  transform-origin: 68px 64px;
+}
+
+.pipeling-bubble {
+  position: absolute;
+  /* Close to the head at rest. At the top of a jump the head can pass behind
+     the bubble. */
+  bottom: calc(100% + 20px);
+  left: 50%;
+  z-index: 1;
+  width: max-content;
+  max-width: 6.5rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: var(--radius-md);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 0.75rem;
+  line-height: 1.25;
+  transform: translateX(-50%);
+  pointer-events: none;
+  visibility: hidden;
+  opacity: 0;
+}
+
+.pipeling-bubble::after {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  border: 5px solid transparent;
+  border-top-color: var(--primary);
+  content: "";
+  transform: translateX(-50%);
+}
+
+/* Plain `:hover`, so that a tap shows the bubble on a touch screen too. */
+.pipeling:hover .pipeling-bubble,
+.pipeling:focus-visible .pipeling-bubble {
+  visibility: visible;
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pipeling-bubble {
+    transition:
+      opacity 0.15s,
+      visibility 0.15s;
+  }
+
+  .pipeling-bob {
+    animation: pipeling-bob 2.6s ease-in-out var(--delay) infinite;
+  }
+
+  .pipeling-blink {
+    animation: pipeling-blink 4s linear var(--delay) infinite;
+  }
+
+  .pipeling:hover .pipeling-jump,
+  .pipeling:focus-visible .pipeling-jump {
+    animation: pipeling-jump 0.5s ease-out;
+  }
+
+  .pipeling-waving {
+    animation: pipeling-waving 2.2s ease-in-out var(--delay) infinite;
+  }
+
+  .pipeling-typing {
+    animation: pipeling-typing 0.45s steps(1) var(--delay) infinite;
+  }
+
+  .pipeling-stamping {
+    animation: pipeling-stamping 2.8s ease-in var(--delay) infinite;
+  }
+}
+
+@keyframes pipeling-bob {
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes pipeling-blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  96% {
+    transform: scaleY(0.1);
+  }
+}
+
+@keyframes pipeling-jump {
+  50% {
+    transform: translateY(-22px) rotate(-6deg);
+  }
+}
+
+@keyframes pipeling-waving {
+  50% {
+    transform: rotate(-9deg);
+  }
+}
+
+@keyframes pipeling-typing {
+  25% {
+    transform: translate(1px, -1px);
+  }
+  50% {
+    transform: translate(-1px, 0);
+  }
+  75% {
+    transform: translate(0, 1px);
+  }
+}
+
+@keyframes pipeling-stamping {
+  0%,
+  55%,
+  85%,
+  100% {
+    transform: translateY(0);
+  }
+  72% {
+    transform: translateY(-9px);
+  }
+  78% {
+    transform: translateY(2px);
+  }
+}
