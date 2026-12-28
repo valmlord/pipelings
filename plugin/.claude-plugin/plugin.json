@@ -1,0 +1,11 @@
+{
+  "name": "pipelings",
+  "version": "0.1.0",
+  "description": "Coders, two judges and a committer that take a small fix from task to commit script.",
+  "author": {
+    "name": "valmlord"
+  },
+  "homepage": "https://pipelings.korshukovstepan.dev",
+  "repository": "https://github.com/valmlord/pipelings",
+  "license": "MIT"
+}
