@@ -8,7 +8,7 @@
     {
       "name": "pipelings",
       "source": "./plugin",
-      "description": "Coders, two judges and a committer that take a small fix from task to commit script."
+      "description": "An architect, coders, a tester, two judges and a committer that take a task to a commit script."
     }
   ]
 }

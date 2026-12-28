@@ -67,6 +67,8 @@ pipeline_defaults() {
   TICKET_RE=''
   TITLE_RE=''
   GUARD_DENY_RE=''
+  TEST_PATH_RE='(^|/)(tests?|__tests__|specs?)/|[._-](test|spec)\.[A-Za-z]+$|(^|/)test_[^/]+\.py$|_test\.(go|py|rb)$'
+  TEST_COMMAND=''
 }
 
 pipeline_refuse() { PL_REASON="$1"; printf '%s\n' "$PL_REASON" >&2; }
@@ -270,7 +272,27 @@ pipeline_ticket_dir() {
   echo "$PL_PLANS/$id"
 }
 
+# Usage: pipeline_phase <state file>  - nothing when there is no state.
+pipeline_phase() {
+  [ -f "$1" ] && python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1])).get("phase", ""))' "$1" 2>/dev/null
+}
+
 # --- diff and texts -------------------------------------------------------------------------------
+# Usage: pipeline_is_test_path <path relative to the checkout>. An empty or broken TEST_PATH_RE makes
+# nothing a test, so the edit and the red run are refused.
+pipeline_is_test_path() {
+  [ -n "$TEST_PATH_RE" ] && printf '%s\n' "$1" | LC_ALL=C grep -qE -e "$TEST_PATH_RE" 2>/dev/null
+}
+
+# Usage: pipeline_changed_paths <base>  - in the checkout: what differs from <base>, untracked files
+# included. --no-renames keeps the old name of a moved file, or production code moved into tests/
+# would pass as a test.
+pipeline_changed_paths() {
+  # Without this setting git prints a non-ASCII name as "caf\303\251", which no check matches.
+  { git -c core.quotePath=false diff --name-only --no-renames "$1"
+    git -c core.quotePath=false ls-files --others --exclude-standard; } | sort -u
+}
+
 # Set here, not in project.conf, so a project cannot switch the secret scan off.
 HYGIENE_SECRET_TOKEN_RE='-----BEGIN ([A-Z0-9]+ )*PRIVATE KEY-----|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|xox[abprs]-[A-Za-z0-9-]{10,}|sk_live_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{22,}|glpat-[A-Za-z0-9_-]{20,}|AIza[A-Za-z0-9_-]{35}|sk-ant-[A-Za-z0-9_-]{20,}|npm_[A-Za-z0-9]{36}'
 HYGIENE_SECRET_ASSIGN_RE="(password|passwd|secret|api_?key|access_?key|private_?key|auth_?token|access_?token)[\"']?[[:space:]]*[:=][[:space:]]*[\"'][^\"'[:space:]\$<{%]{8,}[\"']"

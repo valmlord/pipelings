@@ -34,7 +34,7 @@ export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid GIT_COMMITTER_NAME=t
 # Git may only use local repositories, so a URL that escaped the redirect fails instead of reaching a server.
 export GIT_ALLOW_PROTOCOL=file GIT_SSH_COMMAND=false GIT_TERMINAL_PROMPT=0
 export DISABLE_AUTOUPDATER=1 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
-unset CLAUDE_PROJECT_DIR CLAUDE_PLUGIN_ROOT CLAUDE_CODE_SESSION_ID PIPELINE_CHECKOUT JUDGE_HOOK_CALLER
+unset CLAUDE_PROJECT_DIR CLAUDE_PLUGIN_ROOT CLAUDE_CODE_SESSION_ID PIPELINE_CHECKOUT PIPELINE_CALLER
 
 # The working tree as it is now, tracked and new files alike.
 git -C "$ROOT" ls-files -z --cached --others --exclude-standard | while IFS= read -r -d '' file; do
@@ -64,7 +64,7 @@ version_in() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["
 echo "== the manifests are valid"
 run "the repository passes strict validation" claude plugin validate --strict "$W/source"
 run "the plugin folder passes strict validation" claude plugin validate --strict "$W/source/plugin"
-for role in judge-behavior judge-security; do
+for role in architect tester judge-behavior judge-security; do
   if printf '%s' "$OUT" | grep -qF "pipelings:$role"; then ok "the plugin provides pipelings:$role"; else bad "the plugin provides pipelings:$role" "$OUT"; fi
 done
 

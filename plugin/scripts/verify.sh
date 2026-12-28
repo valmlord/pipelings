@@ -38,8 +38,7 @@ IS_BASELINE=0
 # The ticket's changes: everything since the pipeline's base (commits made while it runs included)
 # plus untracked files.
 BASE=$(bash "$PL_SCRIPTS/ticket-base.sh" "$REPO_DIR")
-# Without this setting git prints a non-ASCII name as "caf\303\251", which no check matches.
-CHANGED=$( { git -c core.quotePath=false diff --name-only "$BASE"; git -c core.quotePath=false ls-files --others --exclude-standard; } | sort -u )
+CHANGED=$(pipeline_changed_paths "$BASE")
 has_change() { echo "$CHANGED" | grep -qE "$1"; }
 existing_changed() { echo "$CHANGED" | grep -a -E "$1" | while read -r f; do [ -f "$f" ] && echo "$f"; done; }
 

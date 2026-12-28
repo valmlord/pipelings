@@ -1,9 +1,13 @@
 #!/bin/bash
 # The pipeline state machine. Usage:
 #   pipeline-advance.sh flows | status | init <FLOW>
-#   pipeline-advance.sh coder | judge_code | verify | handoff | done
-#   pipeline-advance.sh pause "<why>" | waive-verify "<why>" | abort "<why>" [--branch <name>]
-#   pipeline-advance.sh vote <judge> <PASS|FAIL> <report file>     (only the judge hook)
+#   pipeline-advance.sh architect | judge_design | tester | coder | judge_code | verify | handoff | done
+#   pipeline-advance.sh pause "<why>" | waive-test "<why>" | waive-verify "<why>"
+#   pipeline-advance.sh abort "<why>" [--branch <name>]
+# Recorded only by the plugin's own hooks and scripts:
+#   pipeline-advance.sh plan <file>
+#   pipeline-advance.sh red-test <tree> <output file> <path>=<blob>...
+#   pipeline-advance.sh vote <judge> <PASS|FAIL> <report file> <agent id, may be empty>
 # The state is stored per branch in <data>/state/ (lib/pipeline-root.sh).
 # Written for bash 3.2 (the macOS system bash): no associative arrays.
 
@@ -11,11 +15,13 @@ set -euo pipefail
 source "$(cd -P "$(dirname "${BASH_SOURCE[0]}")/../lib" && pwd -P)/pipeline-root.sh"
 pipeline_load "${PIPELINE_CHECKOUT:-$PWD}" || exit 1
 
-FLOWS="FIX"
+FLOWS="FIX BUG FEATURE"
 JUDGES="behavior security"
 phases_for() {
   case "$1" in
     FIX) echo "init coder judge_code verify handoff done" ;;
+    BUG) echo "init tester coder judge_code verify handoff done" ;;
+    FEATURE) echo "init architect judge_design tester coder judge_code verify handoff done" ;;
   esac
 }
 
@@ -38,7 +44,7 @@ TICKET_DIR="$(pipeline_ticket_dir "$PL_ROOT")" || TICKET_DIR=""
 # branch) write it too; the hooks, ticket-base.sh and lib/pipeline-root.sh read it.
 # Usage: state <operation> [args...]
 state() {
-  python3 -I - "$STATE_FILE" "$@" <<'PYEOF'
+  python3 -I -X utf8 - "$STATE_FILE" "$@" <<'PYEOF'
 import json, os, sys, time
 
 path, operation, args = sys.argv[1], sys.argv[2], sys.argv[3:]
@@ -60,6 +66,30 @@ def record(data, name, **details):
     entry = dict(phase=name, ts=now, ts_str=time.strftime('%Y-%m-%dT%H:%M:%S'), **details)
     data.setdefault('phase_history', []).append(entry)
     return now
+
+
+RETURNS_TO = {'judge_design': 'architect', 'judge_code': 'coder'}
+# What a phase has to produce again each time it is entered.
+PRODUCED_IN = {'architect': ('plan',), 'tester': ('red_tree', 'red_files', 'test_waiver')}
+
+
+def move(data, phase, **details):
+    data['phase'] = phase
+    record(data, phase, **details)
+    for key in PRODUCED_IN.get(phase, ()):
+        data['artifacts'].pop(key, None)
+    if phase.startswith('judge_'):
+        data['artifacts']['judge_votes'] = []
+
+
+def earlier_vote(data, agent_id):
+    """(round, verdict) of the agent's last vote since the latest judge phase began, else None."""
+    history = data['phase_history']
+    rounds = [index for index, entry in enumerate(history) if entry['phase'].startswith('judge_')]
+    if not agent_id or not rounds:
+        return None
+    votes = [entry['phase'] for entry in history[rounds[-1]:] if entry.get('agent_id') == agent_id]
+    return (history[rounds[-1]]['phase'], votes[-1].rsplit(':', 1)[1]) if votes else None
 
 
 def latest_votes(data):
@@ -84,11 +114,7 @@ elif operation == 'driver':
         save(data)
 elif operation == 'enter':
     data = load()
-    data['phase'] = args[0]
-    record(data, args[0])
-    # Each round needs every judge again.
-    if args[0].startswith('judge_'):
-        data['artifacts']['judge_votes'] = []
+    move(data, args[0])
     save(data)
 elif operation == 'started':
     data = load()
@@ -98,11 +124,22 @@ elif operation == 'refusals':
     votes = latest_votes(data)
     print(' '.join('%s:%s' % (judge, votes.get(judge, 'NOTVOTED')) for judge in data['judges']
                    if votes.get(judge) != 'PASS'))
-elif operation == 'verified':
+elif operation == 'artifact':
+    print(load()['artifacts'].get(args[0], ''))
+elif operation == 'put':
     data = load()
-    print(data['artifacts'].get('verify_ts', 0))
-elif operation == 'waived':
-    print('yes' if load()['artifacts'].get('verify_waiver') else 'no')
+    data['artifacts'][args[0]] = args[1]
+    save(data)
+elif operation == 'red':
+    tree, output, log, *pairs = args
+    data = load()
+    os.makedirs(os.path.dirname(log), exist_ok=True)
+    with open(output, 'rb') as source, open(log + '.tmp', 'wb') as copy:
+        copy.write(source.read())
+    os.replace(log + '.tmp', log)
+    data['artifacts'].update(red_tree=tree, red_files=dict(pair.rsplit('=', 1) for pair in pairs))
+    data['artifacts'].pop('test_waiver', None)   # a real red run replaces an earlier waiver
+    save(data)
 elif operation == 'pause':
     data = load()
     data['artifacts']['paused'] = {'ts': time.time(), 'reason': args[0]}
@@ -120,9 +157,20 @@ elif operation == 'abort':
     save(data, args[1])
     os.remove(path)
 elif operation == 'vote':
-    judge, verdict, report, log = args
+    judge, verdict, report, agent_id, log = args
     data = load()
     phase = data['phase']
+    earlier = earlier_vote(data, agent_id)
+    if earlier:
+        judged, before = earlier
+        if before == verdict:
+            sys.exit(0)
+        if before == 'FAIL':
+            print('%s has already voted FAIL in this round; its later PASS is not counted.' % judge)
+            sys.exit(0)
+        if phase != judged:
+            sys.exit('REFUSED: %s said FAIL after the %s round had ended (now: %s), so it is not counted. '
+                     'Read its report and decide whether the work goes back.' % (judge, judged, phase))
     if not phase.startswith('judge_'):
         sys.exit('REFUSED: the pipeline is not in a judge phase (now: %s).' % phase)
     if judge not in data['judges']:
@@ -134,14 +182,13 @@ elif operation == 'vote':
     with open(log, 'a', encoding='utf-8') as handle:
         handle.write('## %s %d: %s, %s\n\n%s\n\n' % (phase, rounds, judge, verdict, text.rstrip()))
     data['artifacts'].setdefault('judge_votes', []).append({'agent': judge, 'verdict': verdict})
-    record(data, 'judge:%s:%s' % (judge, verdict))
+    record(data, 'judge:%s:%s' % (judge, verdict), agent_id=agent_id)
     votes = latest_votes(data)
     refused = [name for name in data['judges'] if votes.get(name) == 'FAIL']
     message = 'Vote recorded in %s: %s=%s.' % (phase, judge, verdict)
     if refused and all(name in votes for name in data['judges']):
-        data['phase'] = 'coder'
-        record(data, 'coder', returned_by=refused)
-        message += ' Refused by %s: the work is back in the coder phase.' % ', '.join(refused)
+        move(data, RETURNS_TO[phase], returned_by=refused)
+        message += ' Refused by %s: the work is back in the %s phase.' % (', '.join(refused), data['phase'])
     save(data)
     print(message)
 PYEOF
@@ -160,9 +207,9 @@ pipeline_state_lock "$STATE_FILE" || { echo "ERROR: the pipeline state is locked
 trap 'pipeline_state_unlock "$STATE_FILE"' EXIT
 
 # Every session that drives this state is recorded, so the Stop gate can tell the driver from another
-# session in the same checkout. The judge hook is not a driver.
+# session in the same checkout. The plugin's own hooks and scripts are not drivers.
 record_driver() {
-  [ -f "$STATE_FILE" ] && [ -n "${CLAUDE_CODE_SESSION_ID:-}" ] && [ -z "${JUDGE_HOOK_CALLER:-}" ] || return 0
+  [ -f "$STATE_FILE" ] && [ -n "${CLAUDE_CODE_SESSION_ID:-}" ] && [ -z "${PIPELINE_CALLER:-}" ] || return 0
   state driver "$CLAUDE_CODE_SESSION_ID"
 }
 
@@ -215,15 +262,54 @@ record_driver
 FLOW="$(state get flow)"
 CURRENT="$(state get phase)"
 
+# Usage: recorded_by_the_plugin <verb>
+recorded_by_the_plugin() {
+  [ "${PIPELINE_CALLER:-}" = "$1" ] && return 0
+  echo "REJECTED: '$1' is recorded only by the plugin's own hooks and scripts." >&2
+  exit 1
+}
+# The hash of what the plan hook saved and of plan.md now have to be taken the same way.
+plan_hash() { git -C "$PL_ROOT" hash-object --stdin < "$1"; }
+
 if [ "$PHASE" = "vote" ]; then
-  if [ "${JUDGE_HOOK_CALLER:-}" != "judge-vote-hook" ]; then
-    echo "REJECTED: votes come only from judges. Spawn them in ONE message:" >&2
-    for judge in $JUDGES; do echo "  pipelings:judge-$judge" >&2; done
-    exit 1
-  fi
-  [ $# -eq 3 ] && { [ "$2" = "PASS" ] || [ "$2" = "FAIL" ]; } && [ -n "$TICKET_DIR" ] \
-    || { echo "Usage: pipeline-advance.sh vote <judge> <PASS|FAIL> <report file>, on a ticket branch" >&2; exit 1; }
-  state vote "$1" "$2" "$3" "$TICKET_DIR/judge-log.md"
+  recorded_by_the_plugin vote
+  [ $# -eq 4 ] && { [ "$2" = "PASS" ] || [ "$2" = "FAIL" ]; } && [ -n "$TICKET_DIR" ] \
+    || { echo "Usage: pipeline-advance.sh vote <judge> <PASS|FAIL> <report file> <agent id>, on a ticket branch" >&2; exit 1; }
+  state vote "$1" "$2" "$3" "$4" "$TICKET_DIR/judge-log.md"
+  exit 0
+fi
+
+if [ "$PHASE" = "plan" ]; then
+  recorded_by_the_plugin plan
+  [ $# -eq 1 ] && [ -f "$1" ] && [ -n "$TICKET_DIR" ] \
+    || { echo "Usage: pipeline-advance.sh plan <file>, on a ticket branch" >&2; exit 1; }
+  HASH="$(plan_hash "$1")" || exit 1
+  # The same report can arrive twice, the second time after the phase has moved on.
+  [ "$(state artifact plan)" != "$HASH" ] || exit 0
+  [ "$CURRENT" = "architect" ] || { echo "REFUSED: a plan is saved only in the architect phase (now: $CURRENT)." >&2; exit 1; }
+  mkdir -p "$TICKET_DIR"
+  cp "$1" "$TICKET_DIR/plan.md" || exit 1
+  state put plan "$HASH"
+  echo "Plan saved: $TICKET_DIR/plan.md"
+  exit 0
+fi
+
+if [ "$PHASE" = "red-test" ]; then
+  recorded_by_the_plugin red-test
+  [ "$CURRENT" = "tester" ] || { echo "REFUSED: a failing test is recorded only in the tester phase (now: $CURRENT)." >&2; exit 1; }
+  [ $# -ge 3 ] && [ -n "$TICKET_DIR" ] \
+    || { echo "Usage: pipeline-advance.sh red-test <tree> <output file> <path>=<blob>..., on a ticket branch" >&2; exit 1; }
+  state red "$1" "$2" "$TICKET_DIR/red-test.txt" "${@:3}"
+  echo "Failing test recorded: $TICKET_DIR/red-test.txt"
+  exit 0
+fi
+
+if [ "$PHASE" = "waive-test" ]; then
+  REASON="${1:-}"
+  [ -n "$REASON" ] || { echo 'Usage: pipeline-advance.sh waive-test "<reason>"' >&2; exit 1; }
+  [ "$CURRENT" = "tester" ] || { echo "ERROR: waive-test works only in the tester phase (current: $CURRENT)." >&2; exit 1; }
+  state put test_waiver "$REASON"
+  echo "Failing test waived: $REASON"
   exit 0
 fi
 
@@ -252,9 +338,11 @@ for i in "${!ORDER[@]}"; do
 done
 [ "$next_idx" -ne -1 ] || { echo "ERROR: phase '$PHASE' is not part of $FLOW." >&2; exit 1; }
 
-# Later code changes go back to the coder and through the judges again.
+# Later code changes go back to the coder and through the judges again. A plan found wrong goes back
+# to the architect, and everything after it is repeated.
 GOES_BACK=0
 [ "$PHASE" = "coder" ] && { [ "$CURRENT" = "verify" ] || [ "$CURRENT" = "handoff" ]; } && GOES_BACK=1
+[ "$PHASE" = "architect" ] && [ "$next_idx" -lt "$cur_idx" ] && GOES_BACK=1
 
 if [ "$GOES_BACK" -eq 0 ] && [ "$next_idx" -ne $((cur_idx + 1)) ]; then
   echo "ERROR: cannot go from '$CURRENT' to '$PHASE'. Next: '${ORDER[$((cur_idx + 1))]:-none}'" >&2
@@ -272,14 +360,38 @@ written_in_phase() {
   bash "$PL_SCRIPTS/text-check.sh" "$2" "$1" || blocked "$1 is not ready; fix the lines above."
 }
 
-STARTED="$(state started)"
-if [ "$GOES_BACK" -eq 0 ] && [ "$CURRENT" = "judge_code" ]; then
-  REFUSALS="$(state refusals)"
-  [ -z "$REFUSALS" ] || blocked "cannot leave judge_code without a PASS from every judge. Status: $REFUSALS"
-fi
+plan_is_saved() {
+  [ -n "$TICKET_DIR" ] && [ -f "$TICKET_DIR/plan.md" ] && [ "$(plan_hash "$TICKET_DIR/plan.md")" = "$(state artifact plan)" ]
+}
+NO_PLAN="there is no plan from the architect in this phase, or plan.md was changed after it was saved. Spawn pipelings:architect (from judge_design, first run: pipeline-advance.sh architect)."
+# Usage: red_run_holds  - a waiver, or a red run on the tree as it is now.
+red_run_holds() {
+  local tree
+  [ -z "$(state artifact test_waiver)" ] || return 0
+  tree="$(state artifact red_tree)"
+  [ -n "$tree" ] && [ "$(pipeline_tree_fingerprint "$PL_ROOT")" = "$tree" ]
+}
 
-if [ "$GOES_BACK" -eq 0 ] && [ "$CURRENT" = "verify" ]; then
-  at_or_after "$(state verified)" "$STARTED" || blocked "verify has not passed in this phase. Run: bash $PL_SCRIPTS/verify.sh"
+STARTED="$(state started)"
+if [ "$GOES_BACK" -eq 0 ]; then
+  case "$CURRENT" in
+    architect)
+      plan_is_saved || blocked "$NO_PLAN"
+      bash "$PL_SCRIPTS/text-check.sh" plan "$TICKET_DIR/plan.md" || blocked "$TICKET_DIR/plan.md is not ready; fix the lines above."
+      ;;
+    judge_*)
+      REFUSALS="$(state refusals)"
+      [ -z "$REFUSALS" ] || blocked "cannot leave $CURRENT without a PASS from every judge. Status: $REFUSALS"
+      [ "$CURRENT" != "judge_design" ] || plan_is_saved || blocked "$NO_PLAN"
+      ;;
+    tester)
+      red_run_holds || blocked "no failing test is recorded for the files as they are now. Run: bash $PL_SCRIPTS/red-test.sh <every test file that must fail>"
+      ;;
+    verify)
+      VERIFIED="$(state artifact verify_ts)"
+      at_or_after "${VERIFIED:-0}" "$STARTED" || blocked "verify has not passed in this phase. Run: bash $PL_SCRIPTS/verify.sh"
+      ;;
+  esac
 fi
 
 if [ "$GOES_BACK" -eq 0 ] && [ "$CURRENT" = "handoff" ]; then
@@ -289,7 +401,7 @@ if [ "$GOES_BACK" -eq 0 ] && [ "$CURRENT" = "handoff" ]; then
   [ -z "$(git -C "$PL_ROOT" status --porcelain)" ] || written_in_phase "$TICKET_DIR/commit.sh" commit
   REPORT="$TICKET_DIR/verify-report.md"
   [ -f "$REPORT" ] || blocked "no verify report at $REPORT. Run: bash $PL_SCRIPTS/verify.sh"
-  [ "$(state waived)" = "yes" ] || grep -q '^Result: PASSED' "$REPORT" \
+  [ -n "$(state artifact verify_waiver)" ] || grep -q '^Result: PASSED' "$REPORT" \
     || blocked "the verify report at $REPORT did not pass. Fix the failures and run: bash $PL_SCRIPTS/verify.sh"
   FINGERPRINT="$(pipeline_tree_fingerprint "$PL_ROOT")" || blocked "could not fingerprint the tree; see the error above."
   [ "$(sed -n 's/^Tree: //p' "$REPORT")" = "$FINGERPRINT" ] \

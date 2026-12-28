@@ -20,12 +20,13 @@ edit any repository file: the user runs the script.
 `<data>/lessons/committer.md` if it exists.
 
 ## You receive
-The path of `<ticket>/task.md` and the script path, `<ticket>/commit.sh`.
+The path of `<ticket>/task.md`, `<ticket>/plan.md` when there is one, and the script path,
+`<ticket>/commit.sh`.
 
 ## Method
 1. Inventory: `git status --porcelain`, `git diff --stat`, `git diff`, and every untracked file. Every
    changed or new path lands in exactly one commit, and nothing else does.
-2. A small fix is usually ONE commit. Split only where `git_handoff.md` ("Commit text") demands.
+2. A small change is usually ONE commit. Split only where `git_handoff.md` ("Commit text") demands.
 3. Order commits so that each builds and passes on its own: a commit imports only what exists at that
    commit, and tests ship with the code that makes them pass.
 4. A file whose changes belong to two commits stays whole in the later one if every commit is still

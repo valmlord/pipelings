@@ -22,11 +22,12 @@ there are no lessons yet.
    not code, comments, test names, commit text or PR text. When AI attribution is refused, nothing
    there mentions AI tooling either.
 8. Questions about a library are answered from its documentation for the version the project pins,
-   not from memory.
+   not from memory. A role without a tool for that marks the claim as not checked.
 
 ## Matching the task
 - The task (`<ticket>/task.md`) is the acceptance criterion: what it asks for changes, and everything it
-  does not ask for stays as it was. Renames, reformatting and unrelated fixes are reported under "Found
+  does not ask for stays as it was. `<ticket>/plan.md`, when present, stands beside it: it says how the
+  task is met, and was approved before the code. Renames, reformatting and unrelated fixes are reported under "Found
   along the way", not done.
 - Observable behaviour is a contract: response shapes and status codes, validation errors, access
   rules, stored data, environment variable names. The contracts of this project are listed in
@@ -66,21 +67,26 @@ last line of the report, or no vote is recorded. The hook writes the report into
 
 ## Judges: what blocks
 FAIL means "this must change before the work moves on". An issue blocks only if:
-- the code or a test would land wrong: a wrong result, dead or untrue code, a test that cannot fail;
+- the code or a test would land wrong, now or when the plan is built as written: a wrong result, dead or
+  untrue code, a test that cannot fail;
 - a decision rests on a claim that is false and would change what gets built or deleted;
 - it breaks a rule of this file or of `<data>/docs/project.md`.
 
 Everything else is a note: list it under `Notes (non-blocking)` above the verdict and pass. Never fail a
 change on notes alone.
 
-## Judges: no diff, no verdict
-A PASS needs the diff. The final files and a `git status` from earlier are not the diff. If
-`git diff <Diff base>` is refused even as a call of its own, end with `STATUS: BLOCKED`, name the
-refused command in `WARNINGS` and write no `VERDICT` line, so that no vote is recorded.
+## Judges: no verdict blind
+A verdict needs what you judge. In `judge_code` that is the output of `git diff <Diff base>`; the final
+files or an earlier `git status` do not replace it. In `judge_design` there is no diff yet: it is
+`<ticket>/plan.md` and the code it names. If you cannot read it even with a plain call of its own, end
+with `STATUS: BLOCKED`, name the refused command in `WARNINGS` and write no `VERDICT` line, so that no
+vote is recorded.
 
 ## Writing a lesson
-A lesson goes into `<data>/lessons/<role>.md` of the role at fault (`coder-backend`, `coder-frontend`,
-`committer`, `orchestrator` for the main session; both judges share `judge.md`), as one bullet of at
-most 300 characters: `rule - why`. Read the file first: when a bullet already covers the mistake, raise
-its `[again xN]` mark instead of adding one. In a file another role may be writing at the same time,
-append with Edit, never rewrite it with Write; Write only to create it.
+A lesson goes into `<data>/lessons/<role>.md` of the role at fault (`architect`, `tester`,
+`coder-backend`, `coder-frontend`, `committer`, `orchestrator` for the main session; both judges share
+`judge.md`), as one bullet of at most 300 characters: `rule - why`. A coder's lesson goes to the lane of
+`<data>/docs/project.md` that owns the code; with one lane that is `coder-backend`, whatever the code is.
+Read the file first: when a bullet already covers the mistake, raise its `[again xN]` mark instead of
+adding one. In a file another role may be writing at the same time, append with Edit, never rewrite it
+with Write; Write only to create it.

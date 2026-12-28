@@ -17,8 +17,8 @@ PLUGIN_ARG="${PLUGIN_ARG:-$ROOT/plugin}"
 PATH="$(dirname "$BASH"):$PATH"; export PATH
 bash --version | head -1
 
-HOOK_NAMES="require-pipeline bash-code-guard read-guard phase-gate judge-vote phase-complete context"
-SCRIPT_NAMES="pipeline-advance verify ticket-base text-check setup remove"
+HOOK_NAMES="require-pipeline bash-code-guard read-guard phase-gate judge-vote save-plan phase-complete context"
+SCRIPT_NAMES="pipeline-advance verify ticket-base text-check setup remove red-test"
 missing=""
 [ -f "$PLUGIN_ARG/.claude-plugin/plugin.json" ] || missing="$missing .claude-plugin/plugin.json"
 [ -f "$PLUGIN_ARG/hooks/hooks.json" ] || missing="$missing hooks/hooks.json"
@@ -40,7 +40,7 @@ export HOME="$W/home" PIPELINGS_HOME="$W/pipelings" CLAUDE_CONFIG_DIR="$W/claude
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.invalid
 export CLAUDE_CODE_SESSION_ID=sess-1
-unset CLAUDE_PROJECT_DIR PIPELINE_CHECKOUT JUDGE_HOOK_CALLER
+unset CLAUDE_PROJECT_DIR PIPELINE_CHECKOUT PIPELINE_CALLER
 
 PASS=0; FAIL=0
 ok()  { PASS=$((PASS + 1)); [ "$VERBOSE" -eq 1 ] && echo "  ok   $1"; return 0; }
@@ -78,14 +78,15 @@ edit_json()  { tool_json Edit file_path "$1"; }
 bash_json()  { tool_json Bash command "$1"; }
 agent_json() { tool_json Agent subagent_type "$1" prompt "Review the change."; }
 stop_json()  { printf '{"hook_event_name": "Stop", "cwd": "%s", "session_id": "%s", "transcript_path": "%s"}' "$CWD" "$1" "$2"; }
-# judge_json <agent type> <report> [<agent transcript>]
+# judge_json <agent type> <report> [<agent transcript>] [<agent id>]
 judge_json() {
   python3 -c '
 import json, sys
 a = sys.argv[1:]
 print(json.dumps({"hook_event_name": "SubagentStop", "cwd": a[0], "session_id": "sess-1", "transcript_path": a[1],
-                  "agent_type": a[2], "last_assistant_message": a[3], "agent_transcript_path": a[4]}))' \
-    "$CWD" "$TRANSCRIPT" "$1" "$2" "${3:-}"
+                  "agent_type": a[2], "last_assistant_message": a[3], "agent_transcript_path": a[4],
+                  **({"agent_id": a[5]} if a[5] else {})}))' \
+    "$CWD" "$TRANSCRIPT" "$1" "$2" "${3:-}" "${4:-}"
 }
 
 # hook <name> <json>: sets RC, OUT (stdout), ERR (stderr) and DECISION (block, ask, allow, none, error)
@@ -132,6 +133,7 @@ BASE_BRANCH='main'
 TICKET_RE=''
 TITLE_RE='^(feat|fix|refactor|perf|test|docs|chore)(\([^)]+\))?!?: [^ ].*[^.]$'
 GUARD_DENY_RE='make[[:space:]]+deploy'
+TEST_COMMAND='python3 -B'
 CONF
 }
 write_verify_conf() {  # <file>
@@ -185,6 +187,7 @@ PreToolUse Bash bash-code-guard.sh
 PreToolUse Read|Grep|Glob read-guard.sh
 PreToolUse Agent phase-gate.sh
 SubagentStop - judge-vote.sh
+SubagentStop - save-plan.sh
 Stop - phase-complete.sh
 SessionStart - context.sh
 SubagentStart ^pipelings: context.sh
@@ -578,7 +581,7 @@ stops "a peer-dependency bypass" 'npm ci --legacy-peer-deps'
 stops "deleting the data folder" "rm -rf $DATA"
 stops "deleting the pipeline state" "rm -rf $DATA/state"
 stops "moving the pipeline state away" "mv $DATA/state /tmp/elsewhere"
-stops "naming the variable that marks a judge's vote" "JUDGE_HOOK_CALLER=judge-vote-hook bash $SCRIPTS/pipeline-advance.sh vote behavior PASS /tmp/r"
+stops "naming the variable that marks the plugin's own records" "PIPELINE_CALLER=vote bash $SCRIPTS/pipeline-advance.sh vote behavior PASS /tmp/r"
 decide none "an ordinary command gets no answer" bash-code-guard "$(bash_json 'ls -la src')"
 decide none "an ordinary install gets no answer" bash-code-guard "$(bash_json 'npm ci')"
 
@@ -641,6 +644,10 @@ own allow "$P/verify.sh --baseline"
 own allow "$P/ticket-base.sh"
 own allow "$P/text-check.sh commit $TICKET/commit.sh"
 own allow "$P/remove.sh"
+own allow "$P/red-test.sh tests/a.py"
+own allow "$P/pipeline-advance.sh pause \"say \\\"en\\\"\""
+own ask "$P/pipeline-advance.sh waive-test \"x\""
+own none "$P/pipeline-advance.sh pause \"a\\\\\""
 own ask "$P/remove.sh --confirm client-app"
 own ask "$P/pipeline-advance.sh waive-verify \"the suite is down\""
 own ask "$P/pipeline-advance.sh \"waive-verify\" \"the suite is down\""
@@ -714,6 +721,7 @@ decide allow "a plan file is editable" require-pipeline "$(edit_json "$TICKET/ta
 decide allow "a lesson is editable" require-pipeline "$(edit_json "$DATA/lessons/judge.md")"
 decide allow "a project doc is editable" require-pipeline "$(edit_json "$DATA/docs/project.md")"
 decide ask "editing project.conf asks" require-pipeline "$(edit_json "$DATA/project.conf")"
+decide ask "editing the ticket's hygiene waivers asks" require-pipeline "$(edit_json "$TICKET/hygiene-waivers.md")"
 decide ask "editing verify.conf.sh asks" require-pipeline "$(edit_json "$DATA/verify.conf.sh")"
 decide ask "a path through plans/ to verify.conf.sh asks" require-pipeline "$(edit_json "$DATA/plans/../verify.conf.sh")"
 decide block "the state folder is not editable" require-pipeline "$(edit_json "$DATA/state/main/fix-first.json")" 'BLOCKED'
@@ -741,11 +749,11 @@ phase_is() { same "$1" "$(state_get 'd["phase"]')" "$2"; }
 vote() { hook judge-vote "$(judge_json "pipelings:judge-$1" "$1 report"$'\n'"VERDICT: $2")"; }
 pass_both() { vote behavior PASS; vote security PASS; }
 reset_tree() { git checkout -q -- . && git clean -qfd -e .claude -e CLAUDE.local.md; }
-# fresh <branch>: a clean tree on a new branch from main, pipeline initialised
+# fresh <branch> [<flow>]: a clean tree on a new branch from main, pipeline initialised
 fresh() {
   reset_tree; git switch -q main; git switch -q -c "$1"
   TICKET="$DATA/plans/${1//\//-}"
-  adv init FIX > "$W/init.log" 2>&1 || bad "init on $1" "$(cat "$W/init.log")"
+  adv init "${2:-FIX}" > "$W/init.log" 2>&1 || bad "init on $1" "$(cat "$W/init.log")"
 }
 change() { echo 'print("b")' > src/app.py; }
 to_judge_code() { adv coder >/dev/null 2>&1; change; adv judge_code >/dev/null 2>&1; }
@@ -781,8 +789,11 @@ write_handoff() { sleep 0.1; mkdir -p "$TICKET"; write_note "$TICKET/handoff.md"
 echo "== the small-fix flow"
 reset_tree; git switch -q main
 FLOWS=$(adv flows 2>&1)
-has "flows prints the phases of a fix" "$FLOWS" 'FIX.*init.*coder.*judge_code.*verify.*handoff.*done'
-has "flows names both judges" "$FLOWS" 'behavior.*security'
+same "flows prints the three flows and their phases" "$(printf '%s\n' "$FLOWS" | grep -v 'judges:')" \
+'FIX: init -> coder -> judge_code -> verify -> handoff -> done
+BUG: init -> tester -> coder -> judge_code -> verify -> handoff -> done
+FEATURE: init -> architect -> judge_design -> tester -> coder -> judge_code -> verify -> handoff -> done'
+same "flows names both judges for every flow" "$(printf '%s\n' "$FLOWS" | grep -c 'judges:.*behavior.*security')" 3
 expect_msg 1 "init is refused on the base branch" 'Create a branch first' adv init FIX
 git switch -q -c master 2>/dev/null
 expect_msg 1 "init is refused on master" 'Create a branch first' adv init FIX
@@ -1226,6 +1237,385 @@ decide block "with a broken project.conf a commit is still blocked" bash-code-gu
 has "with a broken project.conf the context shows the reason" "$(context_of SessionStart)" 'project\.conf does not load'
 cp "$W/conf.saved" "$DATA/project.conf"
 
+# --- the bug and feature flows -------------------------------------------------------------------
+art() { state_get "d['artifacts'].get('$1', '')"; }
+# in_phase <phase> <arguments of decide>: an answer counts only in a pipeline that is really there.
+in_phase() {
+  local phase="$1"; shift
+  if [ "$(state_get 'd["phase"]')" = "$phase" ]; then decide "$@"; else bad "$2 (the pipeline is not in $phase)"; fi
+}
+# as_agent <agent type> <hook input>: the same input, sent from inside that agent
+as_agent() { python3 -c 'import json,sys; d=json.loads(sys.argv[2]); d["agent_type"]=sys.argv[1]; print(json.dumps(d))' "$1" "$2"; }
+# plan_body <title> [<section to leave out>] [<text of the last section>]
+plan_body() {
+  local section
+  printf '# Plan - %s' "$1"
+  for section in Facts Contract Data Steps Tests Deletions "Failure paths"; do
+    [ "$section" = "${2:-}" ] || printf '\n\n## %s\nNone' "$section"
+  done
+  printf '\n\n## Not doing\n%s' "${3-None}"
+}
+# plan_report <plan> [<status line>]: what the architect returns around its plan
+plan_report() { printf 'The plan follows.\n\n%s\n\n\n%s\nOUTPUT: the plan above\nWARNINGS: none' "$1" "${2-STATUS: DONE}"; }
+# architect_stop <report> [<agent transcript>] [<agent type>]
+architect_stop() { hook save-plan "$(judge_json "${3:-pipelings:architect}" "$1" "${2:-}")"; }
+save_plan() { architect_stop "$(plan_report "$(plan_body "$1")")"; }
+handback() {  # <transcript> <message>
+  python3 -c '
+import json, sys
+print(json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "SubagentHandback",
+      "input": {"message": sys.argv[1]}}]}}))' "$2" > "$1"
+}
+plan_is() {  # <name> <plan>: plan.md holds exactly these bytes and one newline
+  printf '%s\n' "$2" > "$W/plan.want"; check "$1" cmp "$W/plan.want" "$TICKET/plan.md"
+}
+# not_saved <name> <report> [<agent transcript>]: the user is told, and plan.md stays as it was
+not_saved() {
+  local before
+  before=$(cksum "$TICKET/plan.md" 2>/dev/null)
+  architect_stop "$2" "${3:-}"
+  if printf '%s' "$OUT" | grep -q 'save-plan: this report holds no finished plan' \
+    && [ "$(cksum "$TICKET/plan.md" 2>/dev/null)" = "$before" ]; then ok "$1"; else bad "$1 (exit $RC)" "$ERR $OUT"; fi
+}
+# design_round <title>: from the architect phase, a saved plan goes to the judges
+design_round() { save_plan "$1"; adv judge_design >/dev/null 2>&1; }
+to_tester() { pass_both; adv tester >/dev/null 2>&1; }
+redtest() { bash "$SCRIPTS/red-test.sh" "$@"; }
+red_file() { printf 'print("RED-MARK")\nraise SystemExit(3)\n' > "$1"; }
+nothing_recorded() { [ -z "$(art red_tree)$(art red_files)" ] && [ ! -e "$TICKET/red-test.txt" ]; }
+# refused_red <name> <pattern> <test file>...
+refused_red() {
+  local name="$1" pattern="$2" out rc; shift 2
+  out=$(redtest "$@" 2>&1); rc=$?
+  if [ "$rc" -eq 1 ] && printf '%s' "$out" | grep -qE -- "$pattern" && nothing_recorded; then ok "$name"
+  else bad "$name (exit $rc)" "$out"; fi
+}
+no_red='BLOCKED: no failing test is recorded'
+no_plan='BLOCKED: there is no plan from the architect'
+
+echo "== a feature is planned before any code"
+fresh feat/plan-gate FEATURE
+expect_msg 1 "a feature cannot skip from init to the coder" "cannot go from 'init' to 'coder'" adv coder
+adv architect >/dev/null 2>&1
+decide block "an edit is blocked in architect" require-pipeline "$(edit_json "$A/src/app.py")" 'now: architect'
+expect_msg 1 "architect cannot be left without a plan" "$no_plan" adv judge_design
+mkdir -p "$TICKET"; printf '%s\n' "$(plan_body 'by hand')" > "$TICKET/plan.md"
+expect_msg 1 "a plan written by hand does not open judge_design" "$no_plan" adv judge_design
+rm -f "$TICKET/plan.md"
+architect_stop "$(plan_report "$(plan_body 'no contract' Contract)")"
+expect_msg 1 "a plan without a section is refused, and the section is named" 'missing section: Contract' adv judge_design
+architect_stop "$(plan_report "$(plan_body 'empty end' '' '')")"
+expect_msg 1 "a plan whose last section is empty is refused" 'empty section: Not doing' adv judge_design
+
+echo "== the architect's report is saved as the plan"
+fresh feat/plan-saved FEATURE; adv architect >/dev/null 2>&1
+for agent in architect other:architect pipelings:coder-backend; do
+  architect_stop "$(plan_report "$(plan_body foreign)")" "" "$agent"
+done
+FOREIGN=$([ -e "$TICKET/plan.md" ] && echo saved || echo none)
+save_plan own
+same "only the plugin's architect saves a plan" "$FOREIGN $([ -e "$TICKET/plan.md" ] && echo saved || echo none)" 'none saved'
+for status in 'STATUS: DONE' '**STATUS: DONE**' '**STATUS:** DONE' 'STATUS: [DONE]' '  STATUS: DONE' \
+  'STATUS: **DONE**' '**STATUS:** **DONE**'; do
+  architect_stop "$(plan_report "$(plan_body "status $status")" "$status")"
+  plan_is "the plan ends before the status line written as: $status" "$(plan_body "status $status")"
+done
+handback "$W/architect.jsonl" "$(plan_report "$(plan_body handed)")"
+architect_stop "" "$W/architect.jsonl"
+plan_is "a plan delivered only by hand-back is saved" "$(plan_body handed)"
+save_plan 'as text'
+handback "$W/architect.jsonl" "$(plan_report "$(plan_body 'delivered last')")"
+architect_stop "" "$W/architect.jsonl"
+plan_is "a hand-back with another plan replaces the one saved from the text" "$(plan_body 'delivered last')"
+not_saved "a report that needs input is not saved" "$(plan_report "$(plan_body asking)" 'STATUS: NEEDS_INPUT')"
+not_saved "a report without a status line is not saved" "$(plan_body 'cut short')"
+handback "$W/summary.jsonl" $'The plan is in my last message.\nSTATUS: DONE'
+not_saved "a hand-back that only summarises leaves the saved plan" "" "$W/summary.jsonl"
+LONG_LINES=$(for i in $(seq 1 400); do printf -- '- src/app.py:%s %s %s\n' "$i" "$CYRILLIC_WORD" "$EM_DASH"; done)
+architect_stop "$(plan_report "$(plan_body long '' "$LONG_LINES")")"
+plan_is "a 400 line plan with Cyrillic and a long dash is saved byte for byte" "$(plan_body long '' "$LONG_LINES")"
+expect 0 "a complete saved plan opens judge_design" adv judge_design
+cp "$TICKET/plan.md" "$W/plan.kept" 2>/dev/null
+architect_stop "$(plan_report "$(plan_body long '' "$LONG_LINES")")"
+same "the same report once more, after the phase, is silent" "$RC|$OUT" '0|'
+architect_stop "$(plan_report "$(plan_body 'too late')")"
+if printf '%s' "$OUT" | grep -q 'systemMessage.*save-plan' && cmp -s "$W/plan.kept" "$TICKET/plan.md"; then
+  ok "another plan after the phase is refused and the user is told"
+else bad "another plan after the phase is refused and the user is told" "$ERR $OUT"; fi
+
+echo "== the design round"
+fresh feat/design-round FEATURE; adv architect >/dev/null 2>&1; design_round first
+in_phase judge_design block "an edit is blocked in judge_design" require-pipeline "$(edit_json "$A/src/app.py")" 'now: judge_design'
+for judge in behavior security; do
+  in_phase judge_design none "judge-$judge may run in judge_design" phase-gate "$(agent_json "pipelings:judge-$judge")"
+done
+vote behavior PASS
+expect_msg 1 "one PASS does not open tester" 'BLOCKED: cannot leave judge_design' adv tester
+vote security FAIL
+phase_is "a FAIL on the plan returns to the architect" architect
+expect_msg 1 "after a FAIL the refused plan does not open judge_design" "$no_plan" adv judge_design
+design_round second; pass_both
+{ cp "$TICKET/plan.md" "$W/plan.kept"; echo 'One more step.' >> "$TICKET/plan.md"; } 2>/dev/null
+expect_msg 1 "a plan changed after it was saved does not open tester" "$no_plan" adv tester
+cp "$W/plan.kept" "$TICKET/plan.md" 2>/dev/null
+expect 0 "two PASS votes open tester" adv tester
+
+echo "== going back to the architect"
+red_file tests/test_red.py; redtest tests/test_red.py >/dev/null 2>&1; adv coder >/dev/null 2>&1
+expect 0 "architect is reachable from coder in a feature" adv architect
+expect_msg 1 "the plan from before the return does not open judge_design" "$no_plan" adv judge_design
+design_round third; to_tester
+expect_msg 1 "the red run from before the return does not open coder" "$no_red" adv coder
+adv waive-test "no test can express it" >/dev/null 2>&1; adv coder >/dev/null 2>&1
+adv architect >/dev/null 2>&1; design_round fourth; to_tester
+expect_msg 1 "the waiver from before the return does not open coder" "$no_red" adv coder
+adv waive-test "no test can express it" >/dev/null 2>&1; adv coder >/dev/null 2>&1; change
+adv judge_code >/dev/null 2>&1; pass_both; adv verify >/dev/null 2>&1
+expect 0 "architect is reachable from verify in a feature" adv architect
+fresh fix/bug-no-plan BUG; adv tester >/dev/null 2>&1; adv waive-test "no tests" >/dev/null 2>&1; adv coder >/dev/null 2>&1
+expect_msg 1 "a bug has no architect to go back to" "'architect' is not part of BUG" adv architect
+
+echo "== the architect and the tester run in their own phases"
+ARCHITECT=$(agent_json pipelings:architect); TESTER=$(agent_json pipelings:tester)
+fresh feat/roles FEATURE; adv architect >/dev/null 2>&1
+in_phase architect none "the architect may run in architect" phase-gate "$ARCHITECT"
+in_phase architect block "the tester is blocked in architect" phase-gate "$TESTER" 'BLOCKED'
+design_round roles; to_tester
+in_phase tester none "the tester may run in tester" phase-gate "$TESTER"
+adv waive-test "no tests" >/dev/null 2>&1; adv coder >/dev/null 2>&1
+in_phase coder none "the tester may run in coder" phase-gate "$TESTER"
+in_phase coder block "the architect is blocked in coder" phase-gate "$ARCHITECT" 'BLOCKED'
+change; adv judge_code >/dev/null 2>&1
+in_phase judge_code block "the tester is blocked in judge_code" phase-gate "$TESTER" 'BLOCKED'
+fresh fix/roles-small FIX; adv coder >/dev/null 2>&1
+in_phase coder block "the tester is not a role of a small fix" phase-gate "$TESTER" 'tester is not a role of FIX'
+in_phase coder block "the architect is not a role of a small fix" phase-gate "$ARCHITECT" 'architect is not a role of FIX'
+
+echo "== who edits what"
+ONLY_TESTS='BLOCKED: only test files can be edited here'
+fresh fix/edits BUG; adv tester >/dev/null 2>&1
+TEST_EDIT=$(edit_json "$A/tests/test_app.py"); SOURCE_EDIT=$(edit_json "$A/src/app.py")
+in_phase tester none "a test file is editable in tester" require-pipeline "$TEST_EDIT"
+in_phase tester none "a new test file is editable by the tester" require-pipeline \
+  "$(as_agent pipelings:tester "$(edit_json "$A/pkg/tests/new_case.py")")"
+in_phase tester block "a source file is not editable in tester" require-pipeline "$SOURCE_EDIT" "$ONLY_TESTS"
+in_phase tester block "a source file is not editable by the tester" require-pipeline \
+  "$(as_agent pipelings:tester "$SOURCE_EDIT")" "$ONLY_TESTS"
+for locale in $NARROW_LOCALES; do
+  LC_ALL=$locale in_phase tester none "a test under a Cyrillic folder is editable in $locale" require-pipeline \
+    "$(raw_json Edit file_path "$A/tests/$CYRILLIC_WORD/a.py")"
+  LC_ALL=$locale in_phase tester block "a source file under a Cyrillic folder is not editable in tester in $locale" \
+    require-pipeline "$(raw_json Edit file_path "$A/src/$CYRILLIC_WORD/a.py")" "$ONLY_TESTS"
+done
+cp "$DATA/project.conf" "$W/conf.saved"
+set_conf "TEST_PATH_RE='^checks/'"
+in_phase tester none "the project's own TEST_PATH_RE names the test files" require-pipeline "$(edit_json "$A/checks/a.py")"
+in_phase tester block "a path its own TEST_PATH_RE does not match is not a test" require-pipeline "$TEST_EDIT" "$ONLY_TESTS"
+set_conf "TEST_PATH_RE='['"
+in_phase tester block "a broken TEST_PATH_RE blocks and is named" require-pipeline "$TEST_EDIT" 'TEST_PATH_RE'
+set_conf "TEST_PATH_RE=''"
+in_phase tester block "an empty TEST_PATH_RE blocks and is named" require-pipeline "$TEST_EDIT" 'TEST_PATH_RE'
+cp "$W/conf.saved" "$DATA/project.conf"
+adv waive-test "no tests" >/dev/null 2>&1; adv coder >/dev/null 2>&1
+in_phase coder none "the tester edits a test file in coder" require-pipeline "$(as_agent pipelings:tester "$TEST_EDIT")"
+in_phase coder block "the tester does not edit a source file in coder" require-pipeline \
+  "$(as_agent pipelings:tester "$SOURCE_EDIT")" "$ONLY_TESTS"
+in_phase coder none "a coder edits a test file in coder" require-pipeline "$(as_agent pipelings:coder-backend "$TEST_EDIT")"
+in_phase coder none "a coder edits a source file in coder" require-pipeline "$(as_agent pipelings:coder-backend "$SOURCE_EDIT")"
+change; adv judge_code >/dev/null 2>&1
+in_phase judge_code block "the tester does not edit a test file in judge_code" require-pipeline \
+  "$(as_agent pipelings:tester "$TEST_EDIT")" 'now: judge_code'
+PATHS_REPO="$W/test-paths"; new_repo "$PATHS_REPO"
+(cd "$PATHS_REPO" && bash "$SCRIPTS/setup.sh" start) >/dev/null 2>&1
+fill_data "$PIPELINGS_HOME/test-paths"; printf "TEST_PATH_RE='['\n" >> "$PIPELINGS_HOME/test-paths/project.conf.new"
+expect_msg 1 "finish refuses a test path pattern that does not compile" 'TEST_PATH_RE' \
+  bash -c 'cd "$1" && bash "$2" finish' _ "$PATHS_REPO" "$SCRIPTS/setup.sh"
+
+echo "== what red-test.sh refuses"
+cp "$DATA/project.conf" "$W/conf.saved"
+fresh fix/red-refused BUG
+red_file tests/test_red.py
+set_conf "TEST_COMMAND='touch \"$W/test-ran\"; python3 -B'"
+OUT=$(redtest tests/test_red.py 2>&1); RC=$?
+if [ "$RC" -eq 1 ] && printf '%s' "$OUT" | grep -q 'only in the tester phase (now: init)' \
+  && [ ! -e "$W/test-ran" ] && nothing_recorded; then ok "outside tester nothing is run or recorded"
+else bad "outside tester nothing is run or recorded (exit $RC)" "$OUT"; fi
+cp "$W/conf.saved" "$DATA/project.conf"
+adv tester >/dev/null 2>&1
+expect 2 "red-test.sh without a file is a usage error" redtest
+printf 'pass\n' > tests/test_pass.py
+refused_red "a test that passes is refused" 'tests/test_pass\.py passes on the old code' tests/test_pass.py
+refused_red "each file runs alone: one that passes refuses the call" 'tests/test_pass\.py passes on the old code' \
+  tests/test_red.py tests/test_pass.py
+rm -f tests/test_pass.py
+refused_red "a file that does not exist is refused" 'tests/test_none\.py' tests/test_none.py
+change
+refused_red "a changed source file is refused and named" 'these changed files are not tests.*src/app\.py' tests/test_red.py
+git checkout -q -- src/app.py; echo 'x = 1' > src/new.py
+refused_red "an untracked source file is refused" 'not tests.*src/new\.py' tests/test_red.py
+git add src/new.py; git commit -q -m "code after init"
+refused_red "source committed after init is refused" 'not tests.*src/new\.py' tests/test_red.py
+git reset -q --hard HEAD~1
+git mv src/app.py tests/moved.py
+refused_red "a source file moved into tests/ is refused under its old name" 'not tests.*src/app\.py' tests/test_red.py
+git reset -q --hard
+set_conf "TEST_COMMAND='no_such_runner_here'"
+refused_red "a test command that is not there is refused" 'did not run to its end \(exit 127\)' tests/test_red.py
+set_conf "TEST_COMMAND=''"
+refused_red "an empty TEST_COMMAND is refused" 'TEST_COMMAND is not set' tests/test_red.py
+cp "$W/conf.saved" "$DATA/project.conf"
+reset_tree; git switch -q main; git switch -q -c fix/old-red; TICKET="$DATA/plans/fix-old-red"
+red_file tests/test_old.py; git add tests/test_old.py; git commit -q -m "a test that fails already"
+adv init BUG >/dev/null 2>&1; adv tester >/dev/null 2>&1
+refused_red "an unchanged test that fails already is refused" 'tests/test_old\.py' tests/test_old.py
+
+echo "== a failing test opens the coder phase"
+fresh fix/red-gate BUG; adv tester >/dev/null 2>&1
+expect_msg 1 "tester cannot be left without a red run" "$no_red" adv coder
+red_file tests/test_red.py
+expect 0 "a failing test is recorded" redtest tests/test_red.py
+same "the record names the file and its content" "$(state_get 'list(d["artifacts"]["red_files"].items())')" \
+  "[('tests/test_red.py', '$(git hash-object -- tests/test_red.py)')]"
+RECORD=$(cat "$TICKET/red-test.txt" 2>/dev/null)
+has "red-test.txt heads the output with the file" "$RECORD" '^== tests/test_red\.py'
+has "red-test.txt holds the run's output" "$RECORD" 'RED-MARK'
+has "red-test.txt holds the exit status" "$RECORD" 'exit[^0-9]*3([^0-9]|$)'
+expect 0 "a recorded red run opens coder" adv coder
+fresh fix/red-stale BUG; adv tester >/dev/null 2>&1
+red_file tests/test_red.py; redtest tests/test_red.py >/dev/null 2>&1; echo '# one more case' >> tests/test_red.py
+expect_msg 1 "a test edited after the red run does not open coder" "$no_red" adv coder
+fresh fix/red-kept BUG; adv tester >/dev/null 2>&1
+# Fails until a file outside the repository appears, so the outcome changes and the tree does not.
+rm -f "$W/now-passing"
+printf 'import os\nraise SystemExit(0 if os.path.exists(%s) else 1)\n' "'$W/now-passing'" > tests/test_red.py
+redtest tests/test_red.py >/dev/null 2>&1
+cp "$TICKET/red-test.txt" "$W/red.kept" 2>/dev/null; RECORDED="$(art red_tree) $(art red_files)"
+: > "$W/now-passing"
+expect_msg 1 "the same test, now passing, is refused" 'passes on the old code' redtest tests/test_red.py
+if [ -n "$(art red_tree)" ] && [ "$(art red_tree) $(art red_files)" = "$RECORDED" ] && cmp -s "$W/red.kept" "$TICKET/red-test.txt"; then
+  ok "a refused call leaves the record and red-test.txt as they were"
+else bad "a refused call leaves the record and red-test.txt as they were" "$RECORDED"; fi
+expect 0 "after a refused call the earlier red run still opens coder" adv coder
+fresh fix/red-twice BUG; adv tester >/dev/null 2>&1
+red_file tests/test_one.py; redtest tests/test_one.py >/dev/null 2>&1
+red_file "tests/test two=b.py"
+cp "$DATA/project.conf" "$W/conf.saved"
+set_conf $'run_one() { python3 -B "$1"; }\nTEST_COMMAND=run_one'
+expect 0 "TEST_COMMAND may name a function, and a path may hold a space and =" redtest "tests/test two=b.py"
+cp "$W/conf.saved" "$DATA/project.conf"
+same "a second red run replaces the recorded files" "$(state_get 'list(d["artifacts"]["red_files"])')" "['tests/test two=b.py']"
+RECORD=$(cat "$TICKET/red-test.txt" 2>/dev/null)
+if printf '%s' "$RECORD" | grep -q '^== tests/test two=b\.py' && ! printf '%s' "$RECORD" | grep -q 'test_one'; then
+  ok "a second red run replaces red-test.txt"
+else bad "a second red run replaces red-test.txt" "$RECORD"; fi
+printf 'import sys\nraise SystemExit(0 if sys.stdin.read() else 1)\n' > tests/test_stdin.py
+if printf 'typed\n' | redtest tests/test_stdin.py > "$W/red.log" 2>&1; then ok "a test run reads no input"
+else bad "a test run reads no input" "$(cat "$W/red.log")"; fi
+
+echo "== going on without a failing test"
+fresh fix/waive-test BUG
+# waive_refused <name> <phase> <reason>
+waive_refused() {
+  local out rc
+  out=$(adv waive-test "$3" 2>&1); rc=$?
+  if [ "$rc" -eq 1 ] && [ "$(state_get 'd["phase"]')" = "$2" ] && [ -z "$(art test_waiver)" ]; then ok "$1"
+  else bad "$1 (exit $rc)" "$out"; fi
+}
+waive_refused "waive-test is refused outside tester" init "too early"
+adv tester >/dev/null 2>&1
+waive_refused "waive-test needs a reason" tester ""
+expect 0 "waive-test" adv waive-test "the project has no tests"
+same "the waiver keeps its reason" "$(art test_waiver)" 'the project has no tests'
+expect 0 "a waiver opens coder" adv coder
+fresh fix/waive-then-red BUG; adv tester >/dev/null 2>&1; adv waive-test "no runner yet" >/dev/null 2>&1
+red_file tests/test_red.py; redtest tests/test_red.py >/dev/null 2>&1
+if [ -n "$(art red_tree)" ] && [ -z "$(art test_waiver)" ]; then ok "a red run removes an earlier waiver"
+else bad "a red run removes an earlier waiver" "$(adv status 2>&1)"; fi
+
+echo "== plans and red runs are recorded only by the plugin"
+fresh feat/typed FEATURE; adv architect >/dev/null 2>&1
+printf '%s\n' "$(plan_body typed)" > "$W/typed.md"
+expect_msg 1 "a plan typed by hand is refused" "REJECTED: 'plan' is recorded only by the plugin" adv plan "$W/typed.md"
+design_round typed; to_tester
+expect_msg 1 "a red run typed by hand is refused" "REJECTED: 'red-test' is recorded only by the plugin" \
+  adv red-test 0123456789ab "$W/typed.md" tests/test_app.py=0123456789ab
+
+echo "== one vote per agent, and FAIL wins"
+# vote_as <judge> <PASS|FAIL> <agent id>
+vote_as() {
+  hook judge-vote "$(judge_json "pipelings:judge-$1" "$1 $3 $2-MARK"$'\n'"VERDICT: $2" "" "$3")"
+}
+votes_logged() { state_get 'sum(1 for e in d["phase_history"] if e["phase"].startswith("judge:"))'; }
+fresh fix/vote-twice; to_judge_code
+vote_as behavior PASS agent-1; vote_as behavior PASS agent-1
+same "the same verdict from the same agent says nothing" "$RC|$OUT" '0|'
+same "the same verdict from the same agent is counted once" "$(votes_logged) $(grep -c 'PASS-MARK' "$TICKET/judge-log.md")" '1 1'
+same "the history keeps the agent of a vote" \
+  "$(state_get '[e.get("agent_id") for e in d["phase_history"] if e["phase"].startswith("judge:")][:1]')" "['agent-1']"
+vote_as security FAIL agent-2; vote_as behavior FAIL agent-1
+phase_is "a PASS turned into a FAIL returns the work" coder
+BEFORE=$(votes_logged); vote_as security FAIL agent-2
+same "a repeated verdict after the return says nothing" "$RC|$OUT|$(votes_logged)" "0||$BEFORE"
+fresh fix/vote-pass-fail; to_judge_code
+vote_as behavior PASS agent-1; vote_as behavior FAIL agent-1; vote_as security PASS agent-2
+phase_is "PASS then FAIL from one agent counts as FAIL" coder
+same "both reports of that agent are logged" "$(grep -c 'behavior agent-1' "$TICKET/judge-log.md")" 2
+fresh fix/vote-fail-pass; to_judge_code
+vote_as behavior FAIL agent-1; vote_as behavior PASS agent-1
+has "a PASS after a FAIL is reported as not counted" "$OUT" 'systemMessage.*behavior has already voted FAIL'
+vote_as security PASS agent-2
+phase_is "FAIL then PASS from one agent counts as FAIL" coder
+fresh fix/vote-late; to_judge_code
+vote_as behavior PASS agent-1; vote_as security PASS agent-2; adv verify >/dev/null 2>&1
+cp "$TICKET/judge-log.md" "$W/log.before"
+vote_as behavior FAIL agent-1
+has "a FAIL after the round is reported to the user" "$OUT" 'systemMessage.*REFUSED'
+has "the report of a late FAIL names the judge and the round" "$OUT" 'behavior said FAIL after the judge_code round'
+phase_is "a FAIL after the round does not move the phase" verify
+check "a FAIL after the round is not logged" cmp "$TICKET/judge-log.md" "$W/log.before"
+fresh fix/vote-rounds; to_judge_code
+vote_as behavior FAIL agent-1; vote_as security PASS agent-2; adv judge_code >/dev/null 2>&1
+vote_as behavior PASS agent-1; vote_as security PASS agent-2
+expect 0 "the same agents vote again in the next round" adv verify
+fresh fix/vote-no-id; to_judge_code; vote behavior PASS; vote behavior PASS
+same "votes without an agent id are all counted" "$(votes_logged)" 2
+
+echo "== a state written by 0.1.0 is finished by this version"
+reset_tree; git switch -q main; git switch -q -c fix/from-0.1.0; TICKET="$DATA/plans/fix-from-0.1.0"
+mkdir -p "$DATA/state/main" "$TICKET"
+python3 - "$DATA/state/main/fix__from-0.1.0.json" "$A" "$(git rev-parse HEAD)" <<'PY'
+import json, sys, time
+
+path, checkout, base = sys.argv[1:]
+names = ['init', 'coder', 'judge_code', 'judge:behavior:PASS']
+history = [{'phase': name, 'ts': time.time(), 'ts_str': time.strftime('%Y-%m-%dT%H:%M:%S')} for name in names]
+json.dump({'flow': 'FIX', 'phase': 'judge_code', 'checkout': checkout, 'branch': 'fix/from-0.1.0', 'base_commit': base,
+           'phases': 'init coder judge_code verify handoff done'.split(), 'judges': ['behavior', 'security'],
+           'artifacts': {'judge_votes': [{'agent': 'behavior', 'verdict': 'PASS'}]}, 'phase_history': history},
+          open(path, 'w'), indent=2)
+PY
+change; vote_as security PASS agent-2
+expect 0 "its earlier vote still counts" adv verify
+verify >/dev/null 2>&1; adv handoff >/dev/null 2>&1; write_handoff
+expect 0 "it reaches done" adv done
+
+if [ -n "$LATIN1_LOCALE" ]; then
+  echo "== a Cyrillic pattern under a Latin-1 locale"
+  CYRILLIC_A=$(printf '\320\260'); CYRILLIC_YA=$(printf '\321\217')
+  reset_tree; cp "$DATA/project.conf" "$W/conf.saved"
+  set_conf "FORBID_TEXT_RE='[$CYRILLIC_A-$CYRILLIC_YA]'"
+  same "a literal Cyrillic pattern matches in $LATIN1_LOCALE" \
+    "$(LC_ALL=$LATIN1_LOCALE textcheck added "$TXT/lines.txt" 2>/dev/null)" "$CYRILLIC_WORD line"
+  cp "$W/conf.saved" "$DATA/project.conf"
+  LATIN_REPO="$W/latin-app"; new_repo "$LATIN_REPO"
+  (cd "$LATIN_REPO" && bash "$SCRIPTS/setup.sh" start) >/dev/null 2>&1
+  fill_data "$PIPELINGS_HOME/latin-app"
+  # A look-behind needs one width: true of these two only when the letter is read as one character.
+  printf "FORBID_TEXT_RE='(?<=%s|b)x'\n" "$CYRILLIC_A" >> "$PIPELINGS_HOME/latin-app/project.conf.new"
+  LC_ALL=$LATIN1_LOCALE expect 0 "finish compiles a Cyrillic pattern in $LATIN1_LOCALE" \
+    bash -c 'cd "$1" && bash "$2" finish' _ "$LATIN_REPO" "$SCRIPTS/setup.sh"
+fi
+
 echo "== removing a project's data"
 remove_in() { local dir="$1"; shift; (cd "$dir" && bash "$SCRIPTS/remove.sh" "$@"); }
 OUT=$(remove_in "$B" 2>&1); RC=$?
@@ -1274,13 +1664,13 @@ documents = [os.path.join(top, f) for top, _, files in os.walk(plugin) for f in 
 data_paths = ('repo', 'project.conf', 'project.conf.new', 'verify.conf.sh', 'docs/', 'docs/project.md',
               'lessons/', 'plans/', 'state/')
 ticket_paths = ('task.md', 'judge-log.md', 'verify-report.md', 'hygiene-waivers.md', 'commit.sh',
-                'handoff.md', 'pr.md', 'pipeline-state', 'snapshots/', 'patches/')
-gone = (r'\b(researcher|debugger|estimator|client-writer|keeper|merge-resolver|architect|tester)\b',
+                'handoff.md', 'pr.md', 'pipeline-state', 'snapshots/', 'patches/', 'plan.md', 'red-test.txt')
+gone = (r'\b(researcher|debugger|estimator|client-writer|keeper|merge-resolver)\b',
         r'\bjudge-(architecture|simplicity|data)\b',
         r'\b(publish|board-setup|repo-templates|diff-size|test-dup|with-db-lock|pipeline-report|incident-log|scope-check)\.sh\b',
         r'\b(gh-check|test-dup|ticket)\.py\b', r'\barchitect_checklist\.md\b', r'\bstack\.md\b',
         r'\binvariants\.md\b', r'\bonboard\.md\b', r'\bworktree-setup\.sh\b', r'_mistakes\.md',
-        r'\bjudge_design\b', r'\$B\b')
+        r'\$B\b')
 
 
 def known(path, allowed):
@@ -1312,7 +1702,7 @@ for document in documents:
             found.append('names something that does not ship: ' + match.group())
     problems[os.path.relpath(document, plugin)] = found
 
-for name in ('coder-backend', 'coder-frontend', 'judge-behavior', 'judge-security', 'committer'):
+for name in ('architect', 'tester', 'coder-backend', 'coder-frontend', 'judge-behavior', 'judge-security', 'committer'):
     print(('OK ' if name in agents else 'BAD ') + 'the role %s ships' % name)
 for name in ('setup', 'remove'):
     print(('OK ' if name in commands else 'BAD ') + 'the command %s ships' % name)

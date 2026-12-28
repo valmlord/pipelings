@@ -1,18 +1,20 @@
 #!/bin/bash
 # Checks a text before it is published under the user's name. Read-only.
-# Usage: text-check.sh <pr|commit|handoff|added> <file>
+# Also checks that the architect's plan is complete.
+# Usage: text-check.sh <pr|commit|handoff|plan|added> <file>
 #   pr        line 1 is the title, line 2 is blank, the body starts at line 3
 #   commit    a commit script: only the messages between <<'MSG' and MSG are read
 #   handoff   attribution only
+#   plan      every section of templates/plan.md is filled; a plan is never published, so no text rule
 #   added     prints the lines of the file that match FORBID_TEXT_RE and exits 0
 # Which rules apply is set in project.conf. Findings go to stderr as <file>:<line>: <problem>.
 # Exit 0: clean. Exit 1: findings, or the text could not be checked. Exit 2: wrong usage.
 
 set -euo pipefail
 source "$(cd -P "$(dirname "${BASH_SOURCE[0]}")/../lib" && pwd -P)/pipeline-root.sh"
-usage() { echo "usage: text-check.sh <pr|commit|handoff|added> <file>" >&2; exit 2; }
+usage() { echo "usage: text-check.sh <pr|commit|handoff|plan|added> <file>" >&2; exit 2; }
 [ $# -eq 2 ] || usage
-case "$1" in pr|commit|handoff|added) ;; *) usage ;; esac
+case "$1" in pr|commit|handoff|plan|added) ;; *) usage ;; esac
 pipeline_load "${PIPELINE_CHECKOUT:-$PWD}" || exit 1
 OWN_TEMPLATES=""
 [ "$1" != "pr" ] || OWN_TEMPLATES="$(pipeline_pr_templates "$PL_ROOT")"
@@ -20,7 +22,7 @@ OWN_TEMPLATES=""
 # -I keeps the repository's own files off the module path.
 OWN_TEMPLATES="$OWN_TEMPLATES" TITLE_RE="$TITLE_RE" FORBID_TEXT_RE="$FORBID_TEXT_RE" TICKET_RE="$TICKET_RE" \
   REFUSE_AI_ATTRIBUTION="$REFUSE_AI_ATTRIBUTION" PLAIN_PUNCTUATION="$PLAIN_PUNCTUATION" \
-  python3 -I - "$1" "$2" <<'PYEOF'
+  python3 -I -X utf8 - "$1" "$2" <<'PYEOF'
 """Exit 0: clean. Exit 1: findings on stderr, or the file cannot be used."""
 import os
 import re
@@ -209,7 +211,13 @@ def forbidden_pattern():
         sys.exit('FORBID_TEXT_RE (project.conf) does not compile: %s' % error)
 
 
-forbidden = forbidden_pattern()
+def plan_problems(lines):
+    shown, fenced = parse(lines)
+    sections = sections_of(os.path.join(os.environ['PL_PLUGIN'], 'templates', 'plan.md'))
+    return section_problems(sections, shown, fenced, lines, headings(shown), 1)
+
+
+forbidden = None if mode == 'plan' else forbidden_pattern()
 if mode == 'added':
     try:
         with open(path, 'rb') as handle:
@@ -227,7 +235,10 @@ except OSError as error:
 if not any(line.strip() for line in text_lines):
     sys.exit('%s: the file is empty' % path)
 
-if mode == 'commit':
+if mode == 'plan':
+    findings.extend(plan_problems(text_lines))
+    numbered = []
+elif mode == 'commit':
     numbered = commit_messages(text_lines)
 elif mode == 'pr':
     numbered = check_document(text_lines)

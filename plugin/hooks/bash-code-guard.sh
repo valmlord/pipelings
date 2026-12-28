@@ -36,7 +36,7 @@ if printf '%s\n' "$CMD" | LC_ALL=C grep -qE '(npm|pnpm|yarn)[[:space:]]+(install
 fi
 
 case "$CMD" in
-  *JUDGE_HOOK_CALLER*) block "votes come only from judges." ;;
+  *PIPELINE_CALLER*) block "votes, plans and test results are recorded only by the plugin." ;;
 esac
 
 if pipeline_names_env_file "$CMD"; then

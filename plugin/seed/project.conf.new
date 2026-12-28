@@ -23,6 +23,13 @@ TICKET_RE=''
 # Format of commit subjects and PR titles, a POSIX ERE; empty: not checked. Conventional Commits:
 # '^(feat|fix|refactor|perf|test|docs|chore)(\([^)]+\))?!?: [^ ].*[^.]$'
 TITLE_RE=''
+# Command that runs the one test file given after it, e.g. 'npx vitest run'. Empty: every bug and feature
+# asks you once to go on without a failing test. With two runners, define a function here and name it:
+#   run_test() { case "$1" in web/*) npx vitest run "$1" ;; *) python3 -m pytest "$1" ;; esac; }
+#   TEST_COMMAND='run_test'
+TEST_COMMAND=''
+# Paths of test files, a POSIX ERE. Uncomment only to replace the default, e.g. for specs in 'checks/':
+# TEST_PATH_RE='^checks/'
 # Commands only you run (migrations, seeds, deploys), a POSIX ERE matched against the whole command, e.g.
 # '(npm|pnpm|yarn)[[:space:]]+run[[:space:]]+(migrate|seed|deploy)'
 GUARD_DENY_RE=''

@@ -32,6 +32,10 @@ Facts only, each with a path or a command that shows it.
 `TICKET_RE` if branch names carry a ticket id. Propose `TITLE_RE` from `git log` and leave it empty when
 the history follows no format. Set `GUARD_DENY_RE` to cover the commands of item 10.
 
+Set `TEST_COMMAND` from item 5. When there is no test suite, leave it empty and tell the user that every
+bug and every feature will ask them once to go on without a failing test. When the default of
+`TEST_PATH_RE` in `<plugin>/lib/pipeline-root.sh` misses the repository's test files, set it.
+
 A placeholder left in any of the three files makes `setup.sh finish` fail, so replace each one, with
 "none" or an empty value when there is nothing to say.
 

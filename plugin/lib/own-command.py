@@ -9,12 +9,13 @@ that is not plainly one script with literal arguments gets the normal permission
 import re
 import sys
 
-OWN = ('pipeline-advance', 'verify', 'ticket-base', 'text-check', 'remove')
-# The two ways past a gate.
-ASKING_VERBS = ('waive-verify', 'abort')
+OWN = ('pipeline-advance', 'verify', 'ticket-base', 'text-check', 'remove', 'red-test')
+# The ways past a gate.
+ASKING_VERBS = ('waive-verify', 'waive-test', 'abort')
 
 WORD = r'[A-Za-z0-9_./:=,@%+-]+'
-ARGUMENT = r'(?:%s|"[^"$`\\!\n]*"|\'[^\'\n]*\')' % WORD
+# Inside double quotes the only backslash let through is the one of an escaped quote.
+ARGUMENT = r'(?:%s|"(?:[^"$`\\!\n]|\\")*"|\'[^\'\n]*\')' % WORD
 
 
 def decide(command, scripts_dir):

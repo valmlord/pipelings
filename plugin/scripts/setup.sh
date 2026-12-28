@@ -82,12 +82,13 @@ if [ -f "$DATA/project.conf.new" ] && bash -n "$DATA/project.conf.new" 2>/dev/nu
     # shellcheck source=/dev/null
     source "$DATA/project.conf.new" >/dev/null
     [ -n "$BASE_BRANCH" ] || echo "BASE_BRANCH is empty in project.conf.new"
-    # The same grep and locale as the shell guard, which cannot enforce a pattern it does not accept.
-    if [ -n "$GUARD_DENY_RE" ]; then
-      reason=$(printf '\n' | LC_ALL=C grep -qE -e "$GUARD_DENY_RE" 2>&1)
-      [ $? -le 1 ] || echo "GUARD_DENY_RE does not compile: $reason"
-    fi
-    FORBID_TEXT_RE="$FORBID_TEXT_RE" python3 -I -c '
+    # The same grep and locale as the guards, which cannot enforce a pattern it does not accept.
+    for name in GUARD_DENY_RE TEST_PATH_RE; do
+      [ -n "${!name}" ] || continue
+      reason=$(printf '\n' | LC_ALL=C grep -qE -e "${!name}" 2>&1)
+      [ $? -le 1 ] || echo "$name does not compile: $reason"
+    done
+    FORBID_TEXT_RE="$FORBID_TEXT_RE" python3 -I -X utf8 -c '
 import os, re, sys
 try:
     re.compile(os.environ["FORBID_TEXT_RE"])
