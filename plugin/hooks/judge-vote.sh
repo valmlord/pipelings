@@ -82,7 +82,7 @@ VERDICT=$(printf '%s' "$INPUT" | python3 -I -X utf8 "$WORK/extract.py" "$REPORT"
 say() { python3 -I -X utf8 -c 'import json, sys; print(json.dumps({"systemMessage": sys.argv[1]}))' "$1"; }
 
 if [ -z "$VERDICT" ]; then
-  say "judge-vote: $AGENT returned no VERDICT line, so no vote is recorded. Send it a message asking for the line."
+  say "judge-vote: $AGENT returned no VERDICT line, so no vote is recorded. Unless it reports STATUS: BLOCKED, send it a message asking for the line."
   exit 0
 fi
 OUT=$(JUDGE_HOOK_CALLER=judge-vote-hook PIPELINE_CHECKOUT="$PL_ROOT" bash "$PL_SCRIPTS/pipeline-advance.sh" vote "$JUDGE" "$VERDICT" "$REPORT" 2>&1)

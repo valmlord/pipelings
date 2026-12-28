@@ -44,6 +44,8 @@ untracked file with the Read tool or `git diff --no-index /dev/null <file>`, nev
 
 ## Commands
 - One plain command per Bash call. Edit files with Edit and Write.
+- A refused command is not a refused tool: run what you need again as a plain command in a call of its
+  own, such as `git diff <Diff base>` without `cd`, `;` or a pipe.
 - Never save or restore a state with git. To keep a copy of a file before changing it, `cp` it into
   `<ticket>/snapshots/`.
 - Run tests by path, with the commands of `<data>/docs/project.md`, and paste the output.
@@ -70,6 +72,11 @@ FAIL means "this must change before the work moves on". An issue blocks only if:
 
 Everything else is a note: list it under `Notes (non-blocking)` above the verdict and pass. Never fail a
 change on notes alone.
+
+## Judges: no diff, no verdict
+A PASS needs the diff. The final files and a `git status` from earlier are not the diff. If
+`git diff <Diff base>` is refused even as a call of its own, end with `STATUS: BLOCKED`, name the
+refused command in `WARNINGS` and write no `VERDICT` line, so that no vote is recorded.
 
 ## Writing a lesson
 A lesson goes into `<data>/lessons/<role>.md` of the role at fault (`coder-backend`, `coder-frontend`,

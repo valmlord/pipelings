@@ -55,8 +55,12 @@ each the path of `<ticket>/task.md` and of `<ticket>/judge-log.md` if it exists;
 them in their context note. Never give them the coder's report.
 
 A hook records each vote from the last line of the report (`VERDICT: PASS` or `VERDICT: FAIL`) and
-writes the report to `<ticket>/judge-log.md`; you do not write that file and you cannot vote. When the
-hook says a judge returned no verdict, send that judge a message asking for the line.
+writes the report to `<ticket>/judge-log.md`; you do not write that file and you cannot vote. When a
+judge returned no verdict and did not report `STATUS: BLOCKED`, send it a message asking for the line.
+
+A judge that reports `STATUS: BLOCKED` could not judge: do not ask it for a verdict and do not spawn it
+again yet. Run `bash <plugin>/scripts/pipeline-advance.sh pause "<why>"` and tell the user what it
+lacked, naming the command they have to allow. Once they have, spawn that judge again.
 
 - Both PASS: `bash <plugin>/scripts/pipeline-advance.sh verify`.
 - Any FAIL: once both have voted, the phase goes back to `coder` by itself. Tell the user which judge
