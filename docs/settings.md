@@ -13,3 +13,5 @@ Everything about a project is in `~/.pipelings/<project>`: settings, your checks
 | `TICKET_RE` | ticket id in branch names | the branch name is used |
 | `TITLE_RE` | format of commit subjects and PR titles | not checked |
 | `GUARD_DENY_RE` | commands only you run | nothing extra |
+| `TEST_COMMAND` | command that runs the one test file given after it | every bug and every feature asks you once to go on without a failing test |
+| `TEST_PATH_RE` | paths of test files, a POSIX ERE | a default for common layouts is used |

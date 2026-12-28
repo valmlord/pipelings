@@ -13,4 +13,7 @@ The guards read the text of a command before it runs. They stop ordinary mistake
 - A session started in a repository without setup can run `cd /path/to/set-up-repo && git commit`: the repository the session is in decides.
 - A syntax error in `project.conf` turns `GUARD_DENY_RE` off until it is fixed. The session is told when it starts, and the pipeline's scripts stop and name the error.
 
-Also: the checks in `verify.conf.sh` run without asking, and they can run code that was just edited.
+- The edit rules cover Claude's edit tools, not a file written by a shell command. The judges see such a file in the diff.
+- A recorded failing test shows that it fails on the old code, not why. The behaviour judge reads the reason.
+
+Also: the checks in `verify.conf.sh` and `TEST_COMMAND` run without asking, and they can run code that was just edited.

@@ -6,14 +6,17 @@ The landing page's address is <https://pipelings.korshukovstepan.dev>.
 
 ## Status
 
-Early days. Version 0.1.0 of the plugin handles one kind of task, a small fix:
+Early days. Version 0.2.0 takes three kinds of task:
 
-1. A coder (backend, front end or both) makes the change.
-2. Two judges, one for behaviour and one for security, both have to pass it. A "no" sends the work back to the coder with the reason.
-3. The project's own checks run.
-4. A committer writes a commit script, and you get the PR text. You run the script and push. The team never does.
+- A small fix: a coder makes the change.
+- A bug: a tester first writes a test that fails, then a coder fixes the cause.
+- A feature: an architect writes a plan and the judges check it. Only then come the tests and the code.
 
-Not there yet: the bug and feature flows, and the architect and tester roles. They come next. The cabinet does not exist yet either.
+When a project has no tests, a bug or a feature asks you once to go on without a failing test.
+
+After the code every task goes the same way. Two judges, one for behaviour and one for security, both have to pass it; a "no" sends it back with the reason. The project's own checks run. A committer writes a commit script, and you get the PR text. You run the script and push. The team never does.
+
+The cabinet does not exist yet.
 
 ## Install and start
 
@@ -34,7 +37,7 @@ Run `/reload-plugins` if Claude Code asks. Then, once in each repository:
 
 Setup studies the repository, asks a few short questions and writes its files to `~/.pipelings/<project>`. It changes nothing in the repository. A repository where setup was not run is not affected.
 
-Then ask for a small fix in your own words.
+Then describe a task in your own words.
 
 The guards that stop history writes and `.env` reads are not a sandbox: see [what they do not catch](docs/guard-limits.md).
 
