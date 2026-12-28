@@ -1,0 +1,26 @@
+name: plugin
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  plugin:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: web/.nvmrc
+      - run: npm install -g @anthropic-ai/claude-code@2.1.358
+      # /bin/bash on purpose: on macOS it is bash 3.2, the oldest shell the plugin supports.
+      - run: /bin/bash tests/plugin.test.sh
+      - run: /bin/bash tests/plugin-install.test.sh
