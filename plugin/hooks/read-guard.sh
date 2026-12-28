@@ -14,18 +14,25 @@ case "$TOOL" in
   Grep) FILTER=$(pipeline_input "$INPUT" tool_input.glob) ;;
   Glob) FILTER=$(pipeline_input "$INPUT" tool_input.pattern) ;;
 esac
-if pipeline_names_env_file "$TARGET $FILTER"; then
+# A link may give a .env file another name, so the name it leads to is checked too.
+REAL=""
+[ -z "$TARGET" ] || REAL=$(python3 -I -c '
+import os, sys
+sys.stdout.buffer.write(os.fsencode(os.path.realpath(os.path.join(sys.argv[1], sys.argv[2]))))' \
+  "$(pipeline_input "$INPUT" cwd)" "$TARGET")
+if pipeline_names_env_file "$TARGET $REAL $FILTER"; then
   echo "BLOCKED: .env files hold credentials." >&2
   exit 2
 fi
 
 # A filter that climbs or starts at the root could leave the folder that is allowed.
 case "$FILTER" in /*|*..*) exit 0 ;; esac
-if [ -n "$TARGET" ] && python3 -I -c '
+if [ -n "$REAL" ] && python3 -I -c '
 import os, sys
-target, *allowed = [os.path.realpath(path) for path in sys.argv[1:]]
+target, *allowed = sys.argv[1:]
+allowed = [os.path.realpath(folder) for folder in allowed]
 sys.exit(0 if any(target == folder or target.startswith(folder + os.sep) for folder in allowed) else 1)' \
-  "$TARGET" "$PL_PLUGIN" "$PL_DATA"; then
+  "$REAL" "$PL_PLUGIN" "$PL_DATA"; then
   pipeline_answer allow "a file of the plugin or of the project's data"
 fi
 exit 0

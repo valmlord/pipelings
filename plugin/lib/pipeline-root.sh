@@ -111,13 +111,15 @@ pipeline_input() {
   local input="$1"; shift
   printf '%s' "$input" | python3 -I -c '
 import json, sys
-data = json.load(sys.stdin)
+data = json.loads(sys.stdin.buffer.read())
 for key in sys.argv[1:]:
     value = data
     for part in key.split("."):
         value = value.get(part) if isinstance(value, dict) else None
     if value:
-        print(value)
+        # Bytes, not print: a value that the locale cannot encode, or with a lone surrogate, would be lost
+        # and a guard would see no command.
+        sys.stdout.buffer.write(str(value).encode("utf-8", "surrogatepass") + b"\n")
         break' "$@" 2>/dev/null
 }
 
@@ -144,9 +146,10 @@ pipeline_resolve() {
       2) return 1 ;;
       *) STATE_FILE=$(pipeline_state_file "$PL_ROOT"); return 0 ;;
     esac
-  done < <(printf '%s' "$1" | python3 -I -c '
+  # The cwd is decoded from UTF-8 JSON, so paths must be encoded as UTF-8 in every locale.
+  done < <(printf '%s' "$1" | python3 -I -X utf8 -c '
 import json, os, sys
-cwd = json.load(sys.stdin).get("cwd") or ""
+cwd = json.loads(sys.stdin.buffer.read()).get("cwd") or ""
 path, start, *outside = sys.argv[1:]
 outside = [os.path.realpath(folder) for folder in outside]
 for candidate in (path, cwd, start):
@@ -157,7 +160,7 @@ for candidate in (path, cwd, start):
     while not os.path.isdir(folder):
         folder = os.path.dirname(folder)
     if not any(folder == other or folder.startswith(other + os.sep) for other in outside):
-        print(folder)' "${2:-}" "${CLAUDE_PROJECT_DIR:-}" "$PL_HOME" "$PL_PLUGIN" 2>/dev/null)
+        sys.stdout.buffer.write(os.fsencode(folder) + b"\n")' "${2:-}" "${CLAUDE_PROJECT_DIR:-}" "$PL_HOME" "$PL_PLUGIN" 2>/dev/null)
   return 1
 }
 
@@ -203,7 +206,9 @@ for f in glob.glob(os.path.join(state_dir, '*.json')):
     name = d.get('branch') or os.path.basename(f)[:-5].replace('__', '/')
     if name in old and d.get('phase') != 'done' and d.get('checkout') in (None, '', checkout):
         d['branch'] = branch
-        json.dump(d, open(f, 'w'), indent=2)
+        with open(f + '.tmp', 'w') as out:
+            json.dump(d, out, indent=2)
+        os.replace(f + '.tmp', f)
         os.rename(f, target)
         break
 PYEOF
@@ -267,7 +272,7 @@ pipeline_ticket_dir() {
 
 # --- diff and texts -------------------------------------------------------------------------------
 # Set here, not in project.conf, so a project cannot switch the secret scan off.
-HYGIENE_SECRET_TOKEN_RE='-----BEGIN ([A-Z0-9]+ )*PRIVATE KEY-----|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|xox[abprs]-[A-Za-z0-9-]{10,}|sk_live_[A-Za-z0-9]{16,}'
+HYGIENE_SECRET_TOKEN_RE='-----BEGIN ([A-Z0-9]+ )*PRIVATE KEY-----|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|xox[abprs]-[A-Za-z0-9-]{10,}|sk_live_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{22,}|glpat-[A-Za-z0-9_-]{20,}|AIza[A-Za-z0-9_-]{35}|sk-ant-[A-Za-z0-9_-]{20,}|npm_[A-Za-z0-9]{36}'
 HYGIENE_SECRET_ASSIGN_RE="(password|passwd|secret|api_?key|access_?key|private_?key|auth_?token|access_?token)[\"']?[[:space:]]*[:=][[:space:]]*[\"'][^\"'[:space:]\$<{%]{8,}[\"']"
 
 # Usage: pipeline_secret_lines <file>  - "<line>:<text>" for each line that looks like a secret. A

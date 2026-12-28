@@ -34,6 +34,5 @@ fi
 
 [ "$2" = "$NAME" ] || fail "The folder of this repository is $NAME, not $2. Nothing was deleted."
 [ ! -L "$PL_DATA" ] || fail "$PL_DATA is a symlink. Nothing was deleted."
-[ -f "$PL_DATA/repo" ] || fail "$PL_DATA has no repo file. Nothing was deleted."
 rm -rf "$PL_DATA" || fail "Could not delete $PL_DATA."
 echo "Removed: $PL_DATA"

@@ -20,7 +20,7 @@ case "$COMMAND:${2:-}" in start:|start:--new|finish:) ;; *) usage ;; esac
 
 version=$(git --version 2>/dev/null | sed -nE 's/^git version ([0-9]+\.[0-9]+[0-9.]*).*/\1/p')
 at_least "$version" 2 31 || fail "Pipelings needs git 2.31 or newer; found: ${version:-no git}."
-version=$(python3 -c 'import sys; print("%d.%d.%d" % sys.version_info[:3])' 2>/dev/null)
+version=$(python3 -I -c 'import sys; print("%d.%d.%d" % sys.version_info[:3])' 2>/dev/null)
 at_least "$version" 3 9 || fail "Pipelings needs python3 3.9 or newer; found: ${version:-no python3}."
 
 common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || fail "Not a git checkout: $PWD."
@@ -82,13 +82,18 @@ if [ -f "$DATA/project.conf.new" ] && bash -n "$DATA/project.conf.new" 2>/dev/nu
     # shellcheck source=/dev/null
     source "$DATA/project.conf.new" >/dev/null
     [ -n "$BASE_BRANCH" ] || echo "BASE_BRANCH is empty in project.conf.new"
+    # The same grep and locale as the shell guard, which cannot enforce a pattern it does not accept.
+    if [ -n "$GUARD_DENY_RE" ]; then
+      reason=$(printf '\n' | LC_ALL=C grep -qE -e "$GUARD_DENY_RE" 2>&1)
+      [ $? -le 1 ] || echo "GUARD_DENY_RE does not compile: $reason"
+    fi
     FORBID_TEXT_RE="$FORBID_TEXT_RE" python3 -I -c '
 import os, re, sys
 try:
     re.compile(os.environ["FORBID_TEXT_RE"])
 except re.error as error:
     print("FORBID_TEXT_RE does not compile: %s" % error)'
-  )
+  ) || problem "project.conf.new stops with an error when it is loaded; the error is above"
   [ -z "$error" ] || problem "$error"
 fi
 if [ -n "$PROBLEMS" ]; then

@@ -34,7 +34,9 @@ STATE_FILE="$(pipeline_state_file "$PL_ROOT")"
 BRANCH="$(git -C "$PL_ROOT" branch --show-current 2>/dev/null)"
 TICKET_DIR="$(pipeline_ticket_dir "$PL_ROOT")" || TICKET_DIR=""
 
-# The only code that reads or writes a state. Usage: state <operation> [args...]
+# All of this script's reads and writes of a state. verify.sh (its pass) and pipeline_state_file (a renamed
+# branch) write it too; the hooks, ticket-base.sh and lib/pipeline-root.sh read it.
+# Usage: state <operation> [args...]
 state() {
   python3 -I - "$STATE_FILE" "$@" <<'PYEOF'
 import json, os, sys, time
@@ -57,7 +59,6 @@ def record(data, name, **details):
     now = time.time()
     entry = dict(phase=name, ts=now, ts_str=time.strftime('%Y-%m-%dT%H:%M:%S'), **details)
     data.setdefault('phase_history', []).append(entry)
-    data.setdefault('artifacts', {})['last_ts'] = entry['ts_str']
     return now
 
 
@@ -69,7 +70,7 @@ if operation == 'new':
     flow, phases, judges, checkout, branch, base = args
     data = {'flow': flow, 'phase': 'init', 'checkout': checkout, 'branch': branch, 'base_commit': base,
             'phases': phases.split(), 'judges': judges.split(), 'artifacts': {}}
-    data['session_ts'] = record(data, 'init')
+    record(data, 'init')
     save(data)
 elif operation == 'get':
     print(load().get(args[0], ''))
@@ -85,11 +86,9 @@ elif operation == 'enter':
     data = load()
     data['phase'] = args[0]
     record(data, args[0])
-    # Each round needs every judge again, and each verify phase its own pass or waiver.
+    # Each round needs every judge again.
     if args[0].startswith('judge_'):
         data['artifacts']['judge_votes'] = []
-    if args[0] == 'verify':
-        data['artifacts'].pop('verify_waiver', None)
     save(data)
 elif operation == 'started':
     data = load()
@@ -134,7 +133,7 @@ elif operation == 'vote':
     os.makedirs(os.path.dirname(log), exist_ok=True)
     with open(log, 'a', encoding='utf-8') as handle:
         handle.write('## %s %d: %s, %s\n\n%s\n\n' % (phase, rounds, judge, verdict, text.rstrip()))
-    data['artifacts'].setdefault('judge_votes', []).append({'agent': judge, 'verdict': verdict, 'source': 'hook'})
+    data['artifacts'].setdefault('judge_votes', []).append({'agent': judge, 'verdict': verdict})
     record(data, 'judge:%s:%s' % (judge, verdict))
     votes = latest_votes(data)
     refused = [name for name in data['judges'] if votes.get(name) == 'FAIL']
@@ -269,7 +268,7 @@ at_or_after() { python3 -I -c 'import sys; sys.exit(0 if float(sys.argv[1]) >= f
 written_in_phase() {
   local modified
   modified=$([ -s "$1" ] && python3 -I -c 'import os, sys; print(os.path.getmtime(sys.argv[1]))' "$1") || modified=0
-  at_or_after "${modified:-0}" "$STARTED" || blocked "write $1 during this phase (save it again if it is still right)."
+  at_or_after "$modified" "$STARTED" || blocked "write $1 during this phase (save it again if it is still right)."
   bash "$PL_SCRIPTS/text-check.sh" "$2" "$1" || blocked "$1 is not ready; fix the lines above."
 }
 

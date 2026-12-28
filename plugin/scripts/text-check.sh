@@ -213,11 +213,11 @@ forbidden = forbidden_pattern()
 if mode == 'added':
     try:
         with open(path, 'rb') as handle:
-            for line in handle:
-                if forbidden and forbidden.search(line.decode('utf-8', 'replace').rstrip('\n')):
-                    sys.stdout.buffer.write(line)
+            added = handle.readlines()
     except OSError as error:
         sys.exit('%s: cannot read: %s' % (path, error.strerror))
+    sys.stdout.buffer.writelines(
+        line for line in added if forbidden and forbidden.search(line.decode('utf-8', 'replace').rstrip('\n')))
     sys.exit(0)
 
 try:
@@ -236,7 +236,7 @@ else:
 
 for number, line in numbered:
     if os.environ['REFUSE_AI_ATTRIBUTION'] == '1' and ATTRIBUTION.search(line):
-        findings.append((number, 'AI attribution; the commit belongs to the author'))
+        findings.append((number, 'AI attribution; the commit belongs to the user'))
     if mode == 'handoff':
         continue
     hit = forbidden.search(line) if forbidden else None

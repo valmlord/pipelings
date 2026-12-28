@@ -21,8 +21,8 @@ Set up Pipelings for the current repository. In the files you read from the plug
      Cyrillic is `[\u0400-\u04ff]`. (`FORBID_TEXT_RE`, a Python regular expression)
    - Should commit, PR and handoff texts with AI attribution be refused? (`REFUSE_AI_ATTRIBUTION`, `1`
      or `0`)
-   - Should long dashes, curly quotes and emoji be refused in those texts? (`PLAIN_PUNCTUATION`, `1` or
-     `0`)
+   - Should long dashes, curly quotes and emoji be refused in commit and PR texts? (`PLAIN_PUNCTUATION`,
+     `1` or `0`)
 4. Fill the three files in the data folder, then run
    `bash "${CLAUDE_PLUGIN_ROOT}/scripts/setup.sh" finish`. Fix each problem it lists and run it again.
    This turns the hooks on.

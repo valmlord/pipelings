@@ -10,19 +10,28 @@ CMD=$(pipeline_input "$INPUT" tool_input.command)
 
 block() { echo "BLOCKED: $1" >&2; exit 2; }
 
-if printf '%s' "$CMD" | python3 -I "$PL_LIB/git-write-check.py" "$PL_SCRIPTS"; then
+printf '%s' "$CMD" | python3 -I -X utf8 "$PL_LIB/git-write-check.py" "$PL_SCRIPTS"
+# 10 is the reader's "no history write"; a crash exits with something else and blocks.
+if [ $? -ne 10 ]; then
   block "only the user commits, pushes or rewrites history. In the handoff phase the committer writes commit.sh into the ticket folder, and the user runs it. If this command only mentions such a write, put the phrase in quotes; to read commit.sh, use cat."
 fi
 
-if [ -n "$GUARD_DENY_RE" ] && printf '%s\n' "$CMD" | grep -qE -e "$GUARD_DENY_RE"; then
-  block "this command is the user's to run, not the pipeline's (GUARD_DENY_RE in $PL_DATA/project.conf)."
+# Every grep on the command reads bytes: in UTF-8, a lone surrogate before a match hides it.
+if [ -n "$GUARD_DENY_RE" ]; then
+  printf '%s\n' "$CMD" | LC_ALL=C grep -qE -e "$GUARD_DENY_RE" 2>/dev/null
+  case $? in
+    0) block "this command is the user's to run, not the pipeline's (GUARD_DENY_RE in $PL_DATA/project.conf)." ;;
+    1) ;;
+    # An error must not look like "no match": that would switch the ban off without a word.
+    *) block "GUARD_DENY_RE in $PL_DATA/project.conf does not work, so no command can be checked against it. Fix it there." ;;
+  esac
 fi
 
-if printf '%s\n' "$CMD" | grep -qE 'docker[[:space:]]+compose.*[[:space:]]down[[:space:]].*-v|(psql|mysql)[^|;&]*<'; then
+if printf '%s\n' "$CMD" | LC_ALL=C grep -qE 'docker[[:space:]]+compose.*[[:space:]]down[[:space:]].*-v|(psql|mysql)[^|;&]*<'; then
   block "this resets or overwrites a database. Only the user does that."
 fi
 
-if printf '%s\n' "$CMD" | grep -qE '(npm|pnpm|yarn)[[:space:]]+(install|i|ci|add)([[:space:]].*)?[[:space:]](--force|--legacy-peer-deps)'; then
+if printf '%s\n' "$CMD" | LC_ALL=C grep -qE '(npm|pnpm|yarn)[[:space:]]+(install|i|ci|add)([[:space:]].*)?[[:space:]](--force|--legacy-peer-deps)'; then
   block "never bypass a dependency conflict. Report it instead."
 fi
 
@@ -52,17 +61,17 @@ WHOLE_RE="($DATA_RE|$(spellings "$PL_HOME"))(/|/\\*)?$END"
 RM_RE='(^|[;&|[:space:]/])(rm|mv)[[:space:]]'
 FIND_RE='(^|[;&|[:space:]/])find[[:space:]]'
 RELATIVE_RE='(.*([[:space:]"]|'"'"'))?(\.\.?/)?(state|'"$(re "$(basename "$PL_DATA")")"')(/|'"$END"')'
-PLAIN=$(printf '%s' "$CMD" | sed -E 's#/(\./)+#/#g; s#//+#/#g')
+PLAIN=$(printf '%s' "$CMD" | LC_ALL=C sed -E 's#/(\./)+#/#g; s#//+#/#g')
 IN_DATA=0
 case "$(pipeline_input "$INPUT" cwd)/" in "$PL_DATA"/*|"$PL_HOME/") IN_DATA=1 ;; esac
-printf '%s\n' "$PLAIN" | grep -qE -e "$DATA_RE" && IN_DATA=1
-if printf '%s\n' "$PLAIN" | grep -qE -e "$RM_RE.*($STATE_RE|$WHOLE_RE)" \
-   || printf '%s\n' "$PLAIN" | grep -qE -e "$FIND_RE.*($STATE_RE|$WHOLE_RE).*-(delete|exec[[:space:]]+(/bin/)?rm)" \
-   || { [ "$IN_DATA" -eq 1 ] && printf '%s\n' "$PLAIN" | grep -qE -e "$RM_RE$RELATIVE_RE"; }; then
+printf '%s\n' "$PLAIN" | LC_ALL=C grep -qE -e "$DATA_RE" && IN_DATA=1
+if printf '%s\n' "$PLAIN" | LC_ALL=C grep -qE -e "$RM_RE.*($STATE_RE|$WHOLE_RE)" \
+   || printf '%s\n' "$PLAIN" | LC_ALL=C grep -qE -e "$FIND_RE.*($STATE_RE|$WHOLE_RE).*-(delete|exec[[:space:]]+(/bin/)?rm)" \
+   || { [ "$IN_DATA" -eq 1 ] && printf '%s\n' "$PLAIN" | LC_ALL=C grep -qE -e "$RM_RE$RELATIVE_RE"; }; then
   block "do not delete or move the data folder or a pipeline state in it; finish the pipeline or abort it. The user removes the data with /pipelings:remove."
 fi
 
-case "$(printf '%s' "$CMD" | python3 -I "$PL_LIB/own-command.py" "$PL_SCRIPTS")" in
+case "$(printf '%s' "$CMD" | python3 -I -X utf8 "$PL_LIB/own-command.py" "$PL_SCRIPTS")" in
   allow) pipeline_answer allow "a script of the plugin" ;;
   ask) pipeline_answer ask "this deletes data or passes a gate without its check" ;;
 esac

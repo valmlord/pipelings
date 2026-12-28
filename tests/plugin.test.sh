@@ -153,6 +153,10 @@ setup_project() {  # <repo> <data folder name>
 # Non-ASCII fixtures are built from octal escapes, so this file stays ASCII.
 EM_DASH=$(printf '\342\200\224'); CURLY_APOSTROPHE=$(printf '\342\200\231'); ROCKET=$(printf '\360\237\232\200')
 CYRILLIC_WORD=$(printf '\320\276\321\210\320\270\320\261\320\272\320\260')
+# The installed locales that cannot encode Cyrillic. Linux lists ISO8859-1 as en_US.iso88591.
+installed_locales() { locale -a 2>/dev/null | grep -ixE "en_US\.($1)" || true; }
+LATIN1_LOCALE=$(installed_locales 'iso-?8859-?1')
+NARROW_LOCALES="$(installed_locales 'us-ascii') $LATIN1_LOCALE"
 
 echo "== the plugin's scripts parse"
 SH_COUNT=0
@@ -218,6 +222,14 @@ expect_msg 1 "finish refuses an empty base branch" 'BASE_BRANCH' bash "$SCRIPTS/
 cp "$W/part.bak" "$DATA/project.conf.new"; printf "FORBID_TEXT_RE='['\n" >> "$DATA/project.conf.new"
 expect_msg 1 "finish refuses a forbidden pattern that does not compile" 'FORBID_TEXT_RE' bash "$SCRIPTS/setup.sh" finish
 cp "$W/part.bak" "$DATA/project.conf.new"
+printf "GUARD_DENY_RE='(npm|yarn run deploy'\n" >> "$DATA/project.conf.new"
+expect_msg 1 "finish refuses a deny pattern that does not compile" 'GUARD_DENY_RE does not compile: .' bash "$SCRIPTS/setup.sh" finish
+# A range that runs backwards in characters and forwards in bytes; the guard matches bytes.
+cp "$W/part.bak" "$DATA/project.conf.new"; printf "GUARD_DENY_RE='[\321\217-\320\260]'\nBASE_BRANCH=''\n" >> "$DATA/project.conf.new"
+lacks "finish judges a deny pattern as the shell guard does" "$(LC_ALL=en_US.UTF-8 bash "$SCRIPTS/setup.sh" finish 2>&1)" 'GUARD_DENY_RE'
+cp "$W/part.bak" "$DATA/project.conf.new"; echo 'TITLE_RE="$NOT_SET"' >> "$DATA/project.conf.new"
+expect_msg 1 "finish refuses settings that refer to an unset variable" 'NOT_SET' bash "$SCRIPTS/setup.sh" finish
+cp "$W/part.bak" "$DATA/project.conf.new"
 check "a refused finish leaves the hooks off" test ! -e "$DATA/project.conf"
 expect 0 "finish accepts filled files" bash "$SCRIPTS/setup.sh" finish
 check "finish turns the settings on" test -f "$DATA/project.conf" -a ! -e "$DATA/project.conf.new"
@@ -241,6 +253,10 @@ echo '# my notes' >> "$PIPELINGS_HOME/half-done/docs/project.md"; rm -f "$PIPELI
 expect 0 "an interrupted setup can be started again" bash -c 'cd "$1" && bash "$2" start' _ "$HALF" "$SCRIPTS/setup.sh"
 check "starting again keeps the existing files" grep -q '^# my notes$' "$PIPELINGS_HOME/half-done/docs/project.md"
 check "starting again adds the missing file" test -f "$PIPELINGS_HOME/half-done/verify.conf.sh"
+
+mkdir -p "$W/site"; printf 'open("%s", "w")\n' "$W/site-ran" > "$W/site/sitecustomize.py"
+(cd "$HALF" && PYTHONPATH="$W/site" bash "$SCRIPTS/setup.sh" start) >/dev/null 2>&1
+check "setup runs no python from the caller's PYTHONPATH" test ! -e "$W/site-ran"
 
 SPACED="$W/.my app"; new_repo "$SPACED"
 (cd "$SPACED" && bash "$SCRIPTS/setup.sh" start) >/dev/null 2>&1
@@ -451,7 +467,6 @@ eval echo a \; git commit -m x
 diff <(git commit -m x) /dev/null
 cat <<E | cat; git commit -m x<NL>x<NL>E
 "gi\<NL>t" commit -m x
-cat <<EOF<NL>git commit -m x
 /usr/bin/git commit -m x
 git --git-dir .git commit -m x
 git --work-tree . commit -m x
@@ -567,6 +582,52 @@ stops "naming the variable that marks a judge's vote" "JUDGE_HOOK_CALLER=judge-v
 decide none "an ordinary command gets no answer" bash-code-guard "$(bash_json 'ls -la src')"
 decide none "an ordinary install gets no answer" bash-code-guard "$(bash_json 'npm ci')"
 
+cp "$DATA/project.conf" "$W/conf.saved"; printf "GUARD_DENY_RE='(npm|yarn run deploy'\n" >> "$DATA/project.conf"
+decide block "a deny pattern that does not compile blocks and is named" bash-code-guard "$(bash_json 'npm run deploy')" 'GUARD_DENY_RE in .*/project\.conf does not work'
+cp "$W/conf.saved" "$DATA/project.conf"
+surrogate_json() { printf '{"cwd": "%s", "tool_name": "Bash", "tool_input": {"command": "%s # \\ud800"}}' "$CWD" "$1"; }
+decide block "a push beside a lone surrogate is blocked" bash-code-guard "$(surrogate_json 'git push')" "$HISTORY_MSG"
+decide block "deleting the state beside a lone surrogate is blocked" bash-code-guard "$(surrogate_json "rm -rf $DATA/state")" 'do not delete or move'
+if [ -n "$LATIN1_LOCALE" ]; then
+  LC_ALL=$LATIN1_LOCALE decide block "a push is blocked in a locale that cannot encode the command" bash-code-guard \
+    "$(bash_json "echo $CYRILLIC_WORD; git push")" "$HISTORY_MSG"
+fi
+surrogate_first_json() { printf '{"cwd": "%s", "tool_name": "Bash", "tool_input": {"command": "\\ud800; %s"}}' "$CWD" "$1"; }
+for command in 'make deploy' 'docker compose down -v' 'npm install --force' "rm -rf $DATA/state" \
+  "find $DATA/state -delete" "cd $DATA && rm -rf state"; do
+  LC_ALL=en_US.UTF-8 decide block "a lone surrogate first does not hide: $command" bash-code-guard \
+    "$(surrogate_first_json "$command")" 'BLOCKED'
+done
+# Claude Code sends UTF-8 itself, not the \u escapes that python writes by default.
+raw_json() {  # <tool> <key> <value>
+  printf '{"cwd": "%s", "tool_name": "%s", "tool_input": {"%s": "%s"}}' "$CWD" "$1" "$2" "$3"
+}
+if locale -a 2>/dev/null | grep -x 'en_US.US-ASCII' >/dev/null; then
+  LC_ALL=en_US.US-ASCII decide block "a push beside Cyrillic text is blocked in an ASCII locale" bash-code-guard \
+    "$(raw_json Bash command "echo $CYRILLIC_WORD; git push")" "$HISTORY_MSG"
+  LC_ALL=en_US.US-ASCII decide block "a .env under a Cyrillic folder is not read in an ASCII locale" read-guard \
+    "$(raw_json Read file_path "$A/$CYRILLIC_WORD/.env")" "$ENV_MSG"
+fi
+CYRILLIC_REPO="$W/$CYRILLIC_WORD/cyrillic-app"; new_repo "$CYRILLIC_REPO"
+setup_project "$CYRILLIC_REPO" cyrillic-app
+CYRILLIC_PLUGIN="$W/$CYRILLIC_WORD/plugin"; cp -R "$PLUGIN" "$CYRILLIC_PLUGIN"
+for locale in $NARROW_LOCALES; do
+  CWD="$CYRILLIC_REPO"
+  LC_ALL=$locale decide block "a checkout under a Cyrillic folder is guarded in $locale" bash-code-guard \
+    "$(raw_json Bash command 'git push')" "$HISTORY_MSG"
+  CWD="$A"
+  PLUGIN="$CYRILLIC_PLUGIN" LC_ALL=$locale decide allow "a script of a plugin under a Cyrillic folder is allowed in $locale" \
+    bash-code-guard "$(bash_json "bash \"$CYRILLIC_PLUGIN/scripts/verify.sh\"")"
+  PLUGIN="$CYRILLIC_PLUGIN" LC_ALL=$locale decide allow "that plugin may check a commit script in $locale" \
+    bash-code-guard "$(bash_json "bash \"$CYRILLIC_PLUGIN/scripts/text-check.sh\" commit $A/commit.sh")"
+  PLUGIN="$CYRILLIC_PLUGIN" LC_ALL=$locale hook context "{\"hook_event_name\": \"SessionStart\", \"cwd\": \"$CWD\"}"
+  has "the context names a Cyrillic plugin folder in $locale" \
+    "$(printf '%s' "$OUT" | python3 -c 'import json,sys; print(json.load(sys.stdin)["hookSpecificOutput"]["additionalContext"])' 2>&1)" \
+    "<plugin> = $CYRILLIC_PLUGIN"
+done
+BROKEN_PLUGIN="$W/broken-plugin"; cp -R "$PLUGIN" "$BROKEN_PLUGIN"; echo 'raise RuntimeError("crash")' > "$BROKEN_PLUGIN/lib/git-write-check.py"
+PLUGIN="$BROKEN_PLUGIN" decide block "a crash of the history reader blocks" bash-code-guard "$(bash_json 'ls')" "$HISTORY_MSG"
+
 echo "== the plugin's own scripts need no prompt"
 P="bash $SCRIPTS"
 own() {  # <allow|ask|none> <command>
@@ -633,6 +694,11 @@ env_case block Glob path "$A/.env"
 env_case pass Grep pattern '.env'
 env_case pass Grep glob '*.py'
 env_case pass Glob pattern '**/*.ts'
+
+ln -s .env "$A/settings.txt"
+env_case block Read file_path "$A/settings.txt"
+env_case block Grep path settings.txt
+rm "$A/settings.txt"
 
 echo "== reading the plugin and its data needs no prompt"
 decide allow "a file of the plugin may be read" read-guard "$(tool_json Read file_path "$PLUGIN/.claude-plugin/plugin.json")"
@@ -814,6 +880,35 @@ print(json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_us
 hook judge-vote "$(judge_json pipelings:judge-behavior '' "$W/agent.jsonl")"
 same "a verdict in a hand-back call is recorded" "$(state_get 'd["artifacts"]["judge_votes"][-1]["verdict"]')" PASS
 same "the handed back report is logged" "$(grep -c HAND-MARK "$TICKET/judge-log.md" 2>/dev/null)" 1
+if locale -a 2>/dev/null | grep -x 'en_US.US-ASCII' >/dev/null; then
+  RAW_VOTE=$(printf '{"cwd": "%s", "agent_type": "pipelings:judge-security", "last_assistant_message": "%s\\nVERDICT: PASS"}' "$CWD" "$CYRILLIC_WORD")
+  LC_ALL=en_US.US-ASCII hook judge-vote "$RAW_VOTE"
+  same "a report with Cyrillic text votes in an ASCII locale" "$(state_get 'd["artifacts"]["judge_votes"][-1]["agent"]')" security
+fi
+# A copy without the script that records votes: the hook then reports bash's error, which names a path.
+MUTE_PLUGIN="$W/$CYRILLIC_WORD/mute-plugin"; cp -R "$PLUGIN" "$MUTE_PLUGIN"; rm "$MUTE_PLUGIN/scripts/pipeline-advance.sh"
+cp "$W/agent.jsonl" "$W/$CYRILLIC_WORD/agent.jsonl"
+for locale in $NARROW_LOCALES; do
+  VOTES=$(state_get 'len(d["artifacts"]["judge_votes"])')
+  LC_ALL=$locale hook judge-vote "$(judge_json pipelings:judge-behavior '' "$W/$CYRILLIC_WORD/agent.jsonl")"
+  same "a transcript under a Cyrillic folder votes in $locale" "$(state_get 'len(d["artifacts"]["judge_votes"])')" $((VOTES + 1))
+  PLUGIN="$MUTE_PLUGIN" LC_ALL=$locale hook judge-vote "$(judge_json pipelings:judge-behavior 'VERDICT: PASS')"
+  has "the vote message names a Cyrillic folder as it is in $locale" \
+    "$(printf '%s' "$OUT" | python3 -c 'import json,sys; print(json.load(sys.stdin)["systemMessage"])' 2>&1)" \
+    "$MUTE_PLUGIN/scripts/pipeline-advance"
+done
+
+echo "== a state is replaced, never rewritten in place"
+# A second link keeps the old file: it changes only when a writer rewrites the file a hook may be reading.
+fresh fix/replaced; to_verify
+ln "$(state_file)" "$W/seen-before-verify"; cp "$(state_file)" "$W/state.copy"
+verify >/dev/null 2>&1
+check "verify records its pass by replacing the state" cmp "$W/seen-before-verify" "$W/state.copy"
+has "the pass is recorded" "$(cat "$(state_file)")" 'verify_ts'
+ln "$(state_file)" "$W/seen-before-rename"; cp "$(state_file)" "$W/state.copy"
+git branch -q -m fix/renamed; adv status >/dev/null 2>&1
+check "a renamed branch takes the state over by replacing it" cmp "$W/seen-before-rename" "$W/state.copy"
+same "the state follows the renamed branch" "$(state_get 'd["branch"]')" fix/renamed
 
 echo "== going back from verify and handoff"
 fresh fix/from-verify; to_verify
@@ -1023,6 +1118,20 @@ reset_tree; change
 cp "$DATA/verify.conf.sh" "$W/verify.saved"; echo 'if then' >> "$DATA/verify.conf.sh"
 expect_msg 1 "verify fails when verify.conf.sh does not parse" 'VERIFY FAILED: .*verify\.conf\.sh' verify
 cp "$W/verify.saved" "$DATA/verify.conf.sh"
+
+fresh fix/names; adv coder >/dev/null 2>&1; change
+ACCENTED="src/caf$(printf '\303\251').py"; echo 'def broken(' > "$ACCENTED"
+expect_msg 1 "an untracked file with a non-ASCII name is checked" 'VERIFY FAILED:.*py-syntax' verify
+git add -A
+expect_msg 1 "an added file with a non-ASCII name is checked" 'VERIFY FAILED:.*py-syntax' verify
+git reset -q; rm "$ACCENTED"
+# Assembled here, so that no file holds something that looks like a key.
+TOKEN_TAIL=$(printf 'a1%.0s' $(seq 1 20))
+for prefix in "github""_pat_" "gl""pat-" "AI""za" "sk-""ant-" "np""m_"; do
+  printf '%s%s\n' "$prefix" "$TOKEN_TAIL" > src/token.txt
+  has "a token that starts with $prefix is a secret finding" "$(verify 2>&1)" 'secret: src/token.txt:1$'
+done
+reset_tree
 
 echo "== a waived verify can finish"
 fresh fix/waived; adv coder >/dev/null 2>&1; echo "$BP" >> src/app.py

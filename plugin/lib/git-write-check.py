@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Exit 0 when a shell command writes git history or runs a commit script, 1 when it does not.
+"""Exit 10 when a shell command neither writes git history nor runs a commit script; block on any other status.
+
+A crash ends with 1, so "clean" needs a status of its own.
 
 Usage: git-write-check.py <plugin scripts dir>, the command on stdin.
 
@@ -20,6 +22,7 @@ SCRIPT_NAME = 'commit.sh'
 READERS = frozenset(('cat', 'ls', 'head', 'tail', 'wc', 'grep', 'diff', 'cmp', 'chmod', 'rm', 'test', '[', '[[',
                      'stat', 'echo', 'printf', 'git'))
 MAX_DEPTH = 3
+CLEAN = 10
 
 OPERATORS = '\n;&|()`'
 REDIRECT = re.compile(r'<<<|>&|<&|&>|<|>')
@@ -66,6 +69,13 @@ def skip_bodies(text, position, heredocs):
     return position
 
 
+def end_command(commands, words):
+    """Closes the current command and returns the word list of the next one."""
+    if words:
+        commands.append(words)
+    return []
+
+
 def read_commands(text):
     """Returns the words of each command, quotes and escapes resolved, comments and heredocs dropped."""
     commands, words, heredocs = [], [], []
@@ -104,23 +114,25 @@ def read_commands(text):
                 position = heredoc.end()
             elif redirect:
                 position = redirect.end()
+            elif char == '`':
+                words = end_command(commands, words)
+                in_backticks = not in_backticks
+                position += 1
+            elif char == '\n':
+                words = end_command(commands, words)
+                position = skip_bodies(text, position + 1, heredocs)
+                heredocs = []
+            elif char in OPERATORS:
+                words = end_command(commands, words)
+                position += 1
             else:
                 position += 1
-                if char in OPERATORS and words:
-                    commands.append(words)
-                    words = []
-                if char == '`':
-                    in_backticks = not in_backticks
-                elif char == '\n':
-                    position = skip_bodies(text, position, heredocs)
-                    heredocs = []
         else:
             word = (word or '') + char
             position += 1
     if word is not None:
         words.append(word)
-    if words:
-        commands.append(words)
+    end_command(commands, words)
     return commands
 
 
@@ -151,10 +163,12 @@ def nested_commands(words):
         name = os.path.basename(word)
         if name == 'eval':
             return [' '.join(words[start + 1:])]
-        if name in SHELLS:
-            for position in range(start + 1, len(words)):
-                if SHELL_COMMAND_OPTION.fullmatch(words[position]):
-                    return words[position + 1:]
+        if name not in SHELLS:
+            continue
+        options = range(start + 1, len(words))
+        position = next((index for index in options if SHELL_COMMAND_OPTION.fullmatch(words[index])), None)
+        if position is not None:
+            return words[position + 1:]
     return []
 
 
@@ -171,4 +185,4 @@ if __name__ == '__main__':
         found = is_forbidden(sys.stdin.buffer.read().decode('utf-8', 'surrogateescape'), sys.argv[1])
     except Unreadable:
         found = True
-    sys.exit(0 if found else 1)
+    sys.exit(0 if found else CLEAN)

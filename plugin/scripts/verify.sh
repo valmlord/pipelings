@@ -17,7 +17,8 @@
 #
 # diff-hygiene always runs, whatever verify.conf.sh says; an intended finding is waived with a reason
 # in the ticket's hygiene-waivers.md. Every run except --baseline writes the ticket's
-# verify-report.md. A branch without a ticket has neither file.
+# verify-report.md, unless verify.conf.sh is missing or does not parse. A branch without a ticket has
+# neither file.
 # A check must not write files outside .gitignore: that makes the report stale at once.
 #
 # Fail-closed: a check whose precondition is missing (no dependencies, test DB down) is a
@@ -37,9 +38,10 @@ IS_BASELINE=0
 # The ticket's changes: everything since the pipeline's base (commits made while it runs included)
 # plus untracked files.
 BASE=$(bash "$PL_SCRIPTS/ticket-base.sh" "$REPO_DIR")
-CHANGED=$( { git diff --name-only "$BASE"; git ls-files --others --exclude-standard; } | sort -u )
+# Without this setting git prints a non-ASCII name as "caf\303\251", which no check matches.
+CHANGED=$( { git -c core.quotePath=false diff --name-only "$BASE"; git -c core.quotePath=false ls-files --others --exclude-standard; } | sort -u )
 has_change() { echo "$CHANGED" | grep -qE "$1"; }
-existing_changed() { echo "$CHANGED" | grep -E "$1" | while read -r f; do [ -f "$f" ] && echo "$f"; done; }
+existing_changed() { echo "$CHANGED" | grep -a -E "$1" | while read -r f; do [ -f "$f" ] && echo "$f"; done; }
 
 FAILED=""
 RAN=""
@@ -110,7 +112,6 @@ added_lines_since() {
       if (ENVIRON["HYG_UNREADABLE"] == "1") { print "   could not read " disp; exit }
     }
     { print; print disp ":" FNR >> ENVIRON["HYG_LOC"] }'
-  # Files are opened by their raw path; only the printed name is the display form.
   git ls-files -z --others --exclude-standard | (
     rc=0
     while IFS= read -r -d '' f; do
@@ -266,7 +267,7 @@ diff_hygiene() {
 }
 
 # --- the verify report --------------------------------------------------------------------------
-# One short table the author can paste into the PR. The handoff gate reads only Result: and Tree:.
+# One short table the user can paste into the PR. The handoff gate reads only Result: and Tree:.
 write_verify_report() {
   local report result commit
   report="$TICKET_DIR/verify-report.md"
@@ -317,7 +318,7 @@ echo "VERIFY PASSED"
 pipeline_state_lock "$STATE_FILE" || { echo "(not recorded: the pipeline state is locked by another writer)"; exit 0; }
 trap 'pipeline_state_unlock "$STATE_FILE"' EXIT
 python3 -I - "$STATE_FILE" <<'PYEOF'
-import json, sys, time
+import json, os, sys, time
 f = sys.argv[1]
 d = json.load(open(f))
 if d.get('phase') != 'verify':
@@ -325,6 +326,8 @@ if d.get('phase') != 'verify':
     sys.exit(0)
 d.setdefault('artifacts', {})['verify_ts'] = time.time()
 d['artifacts'].pop('verify_waiver', None)   # a real pass replaces an earlier waiver
-json.dump(d, open(f, 'w'), indent=2)
+with open(f + '.tmp', 'w') as out:
+    json.dump(d, out, indent=2)
+os.replace(f + '.tmp', f)
 print('(recorded in pipeline state)')
 PYEOF

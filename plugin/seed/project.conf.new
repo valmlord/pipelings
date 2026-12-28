@@ -11,7 +11,7 @@ CHAT_LANGUAGE=''
 FORBID_TEXT_RE=''
 # 1: commit, PR and handoff texts with AI attribution are refused.
 REFUSE_AI_ATTRIBUTION='0'
-# 1: long dashes, curly quotes, emoji and similar are refused in those texts.
+# 1: long dashes, curly quotes, emoji and similar are refused in commit and PR texts.
 PLAIN_PUNCTUATION='0'
 
 # Branches are cut from $REMOTE/$BASE_BRANCH, and PRs target it.
