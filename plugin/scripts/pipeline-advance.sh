@@ -88,8 +88,9 @@ def earlier_vote(data, agent_id):
     rounds = [index for index, entry in enumerate(history) if entry['phase'].startswith('judge_')]
     if not agent_id or not rounds:
         return None
-    votes = [entry['phase'] for entry in history[rounds[-1]:] if entry.get('agent_id') == agent_id]
-    return (history[rounds[-1]]['phase'], votes[-1].rsplit(':', 1)[1]) if votes else None
+    start = rounds[-1]
+    votes = [entry['phase'] for entry in history[start:] if entry.get('agent_id') == agent_id]
+    return (history[start]['phase'], votes[-1].rsplit(':', 1)[1]) if votes else None
 
 
 def latest_votes(data):

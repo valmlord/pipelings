@@ -27,8 +27,8 @@ there are no lessons yet.
 ## Matching the task
 - The task (`<ticket>/task.md`) is the acceptance criterion: what it asks for changes, and everything it
   does not ask for stays as it was. `<ticket>/plan.md`, when present, stands beside it: it says how the
-  task is met, and was approved before the code. Renames, reformatting and unrelated fixes are reported under "Found
-  along the way", not done.
+  task is met, and was approved before the code. Renames, reformatting and unrelated
+  fixes are reported under "Found along the way", not done.
 - Observable behaviour is a contract: response shapes and status codes, validation errors, access
   rules, stored data, environment variable names. The contracts of this project are listed in
   `<data>/docs/project.md`. Changing one needs the task to ask for it.
@@ -46,7 +46,7 @@ untracked file with the Read tool or `git diff --no-index /dev/null <file>`, nev
 ## Commands
 - One plain command per Bash call. Edit files with Edit and Write.
 - A refused command is not a refused tool: run what you need again as a plain command in a call of its
-  own, such as `git diff <Diff base>` without `cd`, `;` or a pipe.
+  own, such as `git diff <Diff base>` without `cd`, `-C`, `;` or a pipe.
 - Never save or restore a state with git. To keep a copy of a file before changing it, `cp` it into
   `<ticket>/snapshots/`.
 - Run tests by path, with the commands of `<data>/docs/project.md`, and paste the output.

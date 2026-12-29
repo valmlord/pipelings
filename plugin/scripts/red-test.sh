@@ -20,11 +20,11 @@ OTHERS=""
 while IFS= read -r path; do
   [ -z "$path" ] || pipeline_is_test_path "$path" || OTHERS="$OTHERS $path"
 done <<< "$CHANGED"
-[ -z "$OTHERS" ] || refuse "these changed files are not tests, so this is no longer the old code:$OTHERS. Undo the changes. If the work came back from the coder phase, ask the user, then run: pipeline-advance.sh waive-test \"<why>\""
+[ -z "$OTHERS" ] || refuse "these changed files are not tests, so this is no longer the old code:$OTHERS. Undo the changes; ask the user to ignore a personal file that git does not track in .git/info/exclude instead. If the work came back from the coder phase, ask the user, then run: pipeline-advance.sh waive-test \"<why>\""
 
 for file in "$@"; do
   { [ -f "$file" ] && printf '%s\n' "$CHANGED" | grep -qxF -e "$file"; } \
-    || refuse "$file is not a new or changed test file. A test that already failed proves nothing."
+    || refuse "$file is not a new or changed test file (write the path as git prints it, relative to the repository). A test that already failed proves nothing."
 done
 
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/red_test.XXXXXX") || exit 1

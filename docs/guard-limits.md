@@ -15,5 +15,6 @@ The guards read the text of a command before it runs. They stop ordinary mistake
 
 - The edit rules cover Claude's edit tools, not a file written by a shell command. The judges see such a file in the diff.
 - A recorded failing test shows that it fails on the old code, not why. The behaviour judge reads the reason.
+- "FAIL wins" holds per judge agent. A second agent of the same judge in one round replaces the vote; only the rules forbid that.
 
 Also: the checks in `verify.conf.sh` and `TEST_COMMAND` run without asking, and they can run code that was just edited.

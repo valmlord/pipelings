@@ -14,7 +14,8 @@ Run each plugin script as a command of its own, with the real path: `bash <plugi
 A chain (`cd ... && ...`, `;`, a pipe) brings up a permission prompt.
 
 Read at session start: this file, `<data>/docs/project.md` and, if it exists,
-`<data>/lessons/orchestrator.md`.
+`<data>/lessons/orchestrator.md`. The project doc is shared by all branches and describes the base
+branch: a change that is not merged yet does not go into it.
 
 ## Choosing a flow
 - `FIX`: the cause and the shape of the change are clear: a wrong label, a missing check.
@@ -89,7 +90,8 @@ Give them `<ticket>/task.md`, for a feature `<ticket>/plan.md`, the user's later
 refusal `<ticket>/judge-log.md`. When the coders are back, start `judge_code`.
 
 After a refusal, or when a coder returns `BLOCKED`, send each finding to its owner:
-- about a test: `pipelings:tester`, which may edit tests in this phase;
+- about a test: `pipelings:tester`, which may edit tests in this phase; in `FIX`, which has no tester,
+  a coder;
 - about code: a coder;
 - about the plan: tell the user, then `bash <plugin>/scripts/pipeline-advance.sh architect`, and go
   through every phase after it again;
@@ -103,7 +105,7 @@ tester's report.
 
 A hook records each vote from the last line of the report (`VERDICT: PASS` or `VERDICT: FAIL`) and
 writes the report to `<ticket>/judge-log.md`; you do not write that file and you cannot vote. When a
-judge returned no verdict and did not report `STATUS: BLOCKED`, send it a message asking for the line.
+judge returned no verdict and did not report `STATUS: BLOCKED`, send it a message asking for the line. Never spawn a second agent of a judge that has already voted in this round.
 
 A judge that reports `STATUS: BLOCKED` could not judge: do not ask it for a verdict and do not spawn it
 again yet. Run `bash <plugin>/scripts/pipeline-advance.sh pause "<why>"` and tell the user what it
