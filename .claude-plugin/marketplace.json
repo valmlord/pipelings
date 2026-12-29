@@ -1,0 +1,14 @@
+{
+  "name": "pipelings",
+  "description": "A small team of roles and judges for Claude Code.",
+  "owner": {
+    "name": "valmlord"
+  },
+  "plugins": [
+    {
+      "name": "pipelings",
+      "source": "./plugin",
+      "description": "An architect, coders, a tester, two judges and a committer that take a task to a commit script."
+    }
+  ]
+}

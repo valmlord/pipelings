@@ -1,65 +1,61 @@
 # Pipelings
 
-A small team that keeps your AI coder honest. The idea is to turn one coding agent into a pipeline: someone plans, someone builds, someone tests, and strict judges decide if the work ships. It is meant to install into Claude Code as a plugin.
+A small team that keeps your AI coder honest. The idea is to turn one coding agent into a pipeline: someone plans, someone builds, someone tests, and strict judges decide if the work ships. It installs into Claude Code as a plugin.
 
 The landing page's address is <https://pipelings.korshukovstepan.dev>.
 
 ## Status
 
-Early days. The plugin and the cabinet do not exist yet, so there is nothing to install.
+Early days. Version 0.2.0 takes three kinds of task:
 
-What is here today:
+- A small fix: a coder makes the change.
+- A bug: a tester first writes a test that fails, then a coder fixes the cause.
+- A feature: an architect writes a plan and the judges check it. Only then come the tests and the code.
 
-- `web/`: the landing page, a single static page built with React, TypeScript, Vite, Tailwind CSS and shadcn/ui. It explains the five steps (Plan, Build, Test, Review, Ship) and the team sizes. The install commands and cabinet buttons on it are marked "Coming soon".
-- `deploy/`: the container that serves the page, and the scripts that ship it.
-- `.github/workflows/web.yml`: lint, type check and build for `web/`, on pull requests and pushes to `main`.
+When a project has no tests, a bug or a feature asks you once to go on without a failing test.
 
-## Running the page
+After the code every task goes the same way. Two judges, one for behaviour and one for security, both have to pass it; a "no" sends it back with the reason. The project's own checks run. A committer writes a commit script, and you get the PR text. You run the script and push. The team never does.
 
-You need the Node version in [`web/.nvmrc`](web/.nvmrc) (24) and npm.
+The cabinet does not exist yet.
 
-```sh
-cd web
-npm ci
-npm run dev
+## Install and start
+
+You need macOS or Linux, Claude Code, bash 3.2 or newer, git 2.31 or newer and Python 3.9 or newer. The repository you set up needs at least one commit and an ordinary `.git` folder. CI tests the plugin with Claude Code 2.1.358.
+
+In a Claude Code session:
+
+```
+/plugin marketplace add valmlord/pipelings
+/plugin install pipelings@pipelings
 ```
 
-Vite prints the local address.
+Run `/reload-plugins` if Claude Code asks. Then, once in each repository:
 
-## Checking a change
-
-Run these in `web/`, the same steps CI runs after `npm ci`:
-
-```sh
-npm run lint
-npm run typecheck
-npm run build
+```
+/pipelings:setup
 ```
 
-To look at the production build, run `npm run preview` after `npm run build`.
+Setup studies the repository, asks a few short questions and writes its files to `~/.pipelings/<project>`. It changes nothing in the repository. A repository where setup was not run is not affected.
 
-The page has no automated tests, so check visual changes in the browser, including at phone width and with reduced motion turned on.
+Then describe a task in your own words.
 
-The script that accepts uploads on the server has a spec. It needs Docker:
+The guards that stop history writes and `.env` reads are not a sandbox: see [what they do not catch](docs/guard-limits.md).
 
-```sh
-bash deploy/receive-release.test.sh
-```
+## Documentation
 
-## Deploying
+- [Settings](docs/settings.md)
+- [Updating, removing and moving a repository](docs/updating-and-removing.md)
+- [What the guards do not catch](docs/guard-limits.md)
+- [Development: checking the plugin, the landing page, deploying](docs/development.md)
 
-For the maintainer. You need an SSH host alias `pipelings-release` in `~/.ssh/config`, a clean git tree and the Node version above.
+## In this repository
 
-Build the current commit and publish it:
+- `plugin/` and `.claude-plugin/`: the plugin and the marketplace entry.
+- `tests/`: the plugin's tests.
+- `web/`: the landing page.
+- `deploy/`: serving and shipping the page.
+- `.github/workflows/`: CI.
 
-```sh
-deploy/deploy.sh
-```
+## License
 
-Return to an earlier release:
-
-```sh
-deploy/deploy.sh activate <id>
-```
-
-A release id is printed on every publish. The server keeps the active release and a few of the newest others.
+MIT, see [`LICENSE`](LICENSE).

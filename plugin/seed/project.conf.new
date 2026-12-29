@@ -1,0 +1,35 @@
+# Settings of Pipelings for this repository, as bash KEY='value'. The file is run as code.
+# It takes effect when setup finishes and renames it to project.conf.
+
+# What the team calls you; empty: "the user".
+USER_NAME=''
+# Language of the chat; empty: the language you write in.
+CHAT_LANGUAGE=''
+
+# Text rules, off when empty or 0.
+# Python regex that no added line, commit or PR text may match; '[\u0400-\u04ff]' bans Cyrillic.
+FORBID_TEXT_RE=''
+# 1: commit, PR and handoff texts with AI attribution are refused.
+REFUSE_AI_ATTRIBUTION='0'
+# 1: long dashes, curly quotes, emoji and similar are refused in commit and PR texts.
+PLAIN_PUNCTUATION='0'
+
+# Branches are cut from $REMOTE/$BASE_BRANCH, and PRs target it.
+REMOTE='<fill in: the remote, as setup printed it>'
+BASE_BRANCH='<fill in: the base branch, as setup printed it>'
+
+# Ticket id in branch names, e.g. '[A-Za-z]+-[0-9]+'; empty or no match: the branch name is used.
+TICKET_RE=''
+# Format of commit subjects and PR titles, a POSIX ERE; empty: not checked. Conventional Commits:
+# '^(feat|fix|refactor|perf|test|docs|chore)(\([^)]+\))?!?: [^ ].*[^.]$'
+TITLE_RE=''
+# Command that runs the one test file given after it, e.g. 'npx vitest run'. Empty: every bug and feature
+# asks you once to go on without a failing test. With two runners, define a function here and name it:
+#   run_test() { case "$1" in web/*) npx vitest run "$1" ;; *) python3 -m pytest "$1" ;; esac; }
+#   TEST_COMMAND='run_test'
+TEST_COMMAND=''
+# Paths of test files, a POSIX ERE. Uncomment only to replace the default, e.g. for specs in 'checks/':
+# TEST_PATH_RE='^checks/'
+# Commands only you run (migrations, seeds, deploys), a POSIX ERE matched against the whole command, e.g.
+# '(npm|pnpm|yarn)[[:space:]]+run[[:space:]]+(migrate|seed|deploy)'
+GUARD_DENY_RE=''
