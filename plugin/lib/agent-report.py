@@ -12,7 +12,7 @@ import sys
 import time
 
 TITLE = re.compile(r'# Plan\b')
-DONE_LINE = re.compile(r'\s*\**STATUS:\**\s*\**\[?DONE\]?\**\s*')
+STATUS_LINE = re.compile(r'\s*\**STATUS:\**\s*\**\[?(\w+)\]?\**\s*')
 
 
 def read_verdict(text):
@@ -22,11 +22,13 @@ def read_verdict(text):
 
 
 def read_plan(text):
-    """From the title up to the last status line, which would count as content of an empty last section."""
+    """From the title up to the last status line, which would count as content of an empty last section.
+    Empty unless that line says DONE."""
     lines = text.split('\n')
     start = next((index for index, line in enumerate(lines) if TITLE.match(line)), len(lines))
-    end = max((index for index, line in enumerate(lines) if DONE_LINE.fullmatch(line)), default=0)
-    plan = lines[start:end]
+    statuses = [(index, match.group(1)) for index, match in enumerate(map(STATUS_LINE.fullmatch, lines)) if match]
+    end, status = statuses[-1] if statuses else (0, '')
+    plan = lines[start:end] if status == 'DONE' else []
     while plan and not plan[-1].strip():
         plan.pop()
     return '\n'.join(plan) + '\n' if plan else ''

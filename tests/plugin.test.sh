@@ -1328,6 +1328,8 @@ handback "$W/architect.jsonl" "$(plan_report "$(plan_body 'delivered last')")"
 architect_stop "" "$W/architect.jsonl"
 plan_is "a hand-back with another plan replaces the one saved from the text" "$(plan_body 'delivered last')"
 not_saved "a report that needs input is not saved" "$(plan_report "$(plan_body asking)" 'STATUS: NEEDS_INPUT')"
+not_saved "a report whose last status line is not DONE is not saved" \
+  "$(plan_report "$(plan_body 'asked after done')" $'STATUS: DONE\nOne more question.\nSTATUS: NEEDS_INPUT')"
 not_saved "a report without a status line is not saved" "$(plan_body 'cut short')"
 handback "$W/summary.jsonl" $'The plan is in my last message.\nSTATUS: DONE'
 not_saved "a hand-back that only summarises leaves the saved plan" "" "$W/summary.jsonl"
