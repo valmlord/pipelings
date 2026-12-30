@@ -1,0 +1,24 @@
+name: receive-release
+
+on:
+  pull_request:
+    paths:
+      - deploy/receive-release.sh
+      - deploy/receive-release.test.sh
+      - .github/workflows/receive-release.yml
+  push:
+    branches: [main]
+    paths:
+      - deploy/receive-release.sh
+      - deploy/receive-release.test.sh
+      - .github/workflows/receive-release.yml
+
+permissions:
+  contents: read
+
+jobs:
+  receive-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash deploy/receive-release.test.sh

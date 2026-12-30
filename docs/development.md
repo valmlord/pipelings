@@ -54,7 +54,7 @@ An empty migration has no imports: add `import sqlalchemy as sa` and `from alemb
 
 `deploy/` holds the container that serves the page, and the scripts that ship it.
 
-In `.github/workflows/`, `web.yml` lints, type checks and builds `web/`; `plugin.yml` tests the plugin on Linux and macOS. Both run on pull requests and pushes to `main`.
+In `.github/workflows/`, `web.yml` lints, type checks and builds `web/`; `plugin.yml` tests the plugin on Linux and macOS; `receive-release.yml` runs the upload script's spec when the script, the spec or the workflow itself changes. All three run on pull requests and pushes to `main`.
 
 ## Running the page
 
