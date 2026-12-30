@@ -3,6 +3,11 @@ name: pipelings-dev
 # Local values, not secrets: the database publishes no port and the API listens on loopback.
 x-environment: &environment
   DATABASE_URL: postgresql+asyncpg://pipelings:pipelings@db:5432/pipelings
+x-api-environment: &api-environment
+  <<: *environment
+  PUBLIC_URL: http://127.0.0.1:8000
+  SESSION_COOKIE_NAME: pipelings-session
+  COOKIE_SECURE: "false"
 
 services:
   db:
@@ -25,14 +30,20 @@ services:
     depends_on: { db: { condition: service_healthy } }
   api:
     build: ./api
-    environment: *environment
+    environment:
+      <<: *api-environment
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-not-configured}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-not-configured}
     ports: ["127.0.0.1:8000:8000"]
     depends_on: { migrate: { condition: service_completed_successfully } }
   checks:
     profiles: [checks]
     build: { context: ./api, target: checks }
     volumes: [./api:/app]
-    environment: *environment
+    environment:
+      <<: *api-environment
+      GITHUB_CLIENT_ID: test-client-id
+      GITHUB_CLIENT_SECRET: test-client-secret
     depends_on: { db: { condition: service_healthy } }
 
 volumes:

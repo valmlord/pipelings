@@ -5,7 +5,7 @@ from sqlalchemy import Connection, pool
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.models import Base
-from app.settings import Settings
+from app.settings import DatabaseSettings
 
 
 def run_migrations(connection: Connection) -> None:
@@ -17,7 +17,7 @@ def run_migrations(connection: Connection) -> None:
 
 
 async def migrate() -> None:
-    url = Settings().database_url.get_secret_value()
+    url = DatabaseSettings().database_url.get_secret_value()
     engine = create_async_engine(url, poolclass=pool.NullPool)
     async with engine.connect() as connection:
         await connection.run_sync(run_migrations)
