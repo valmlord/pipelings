@@ -27,9 +27,9 @@ export function Learning(): ReactElement {
     <Section
       eyebrow="It gets better"
       title="A pipeline that learns from its own runs"
-      lead="Most setups stay the way you installed them. This one tells you what to change."
+      lead="Today, when a judge says no, the pipeling at fault gets a written lesson, and it reads its lessons before every task. Your corrections can become lessons too. Numbers and suggestions come next."
     >
-      <TextCards cards={STEPS} isNumbered />
+      <TextCards cards={STEPS} isNumbered isComingSoon />
     </Section>
   )
 }

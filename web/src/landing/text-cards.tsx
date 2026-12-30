@@ -3,6 +3,8 @@ import { cn } from "cn"
 
 import { Card, CardContent } from "@/components/ui/card.tsx"
 
+import { ComingSoon } from "./coming-soon.tsx"
+
 interface TextCard {
   title: string
   text: string
@@ -11,9 +13,14 @@ interface TextCard {
 interface TextCardsProps {
   cards: readonly TextCard[]
   isNumbered?: boolean
+  isComingSoon?: boolean
 }
 
-export function TextCards({ cards, isNumbered = false }: TextCardsProps): ReactElement {
+export function TextCards({
+  cards,
+  isNumbered = false,
+  isComingSoon = false,
+}: TextCardsProps): ReactElement {
   const List = isNumbered ? "ol" : "ul"
 
   return (
@@ -26,6 +33,11 @@ export function TextCards({ cards, isNumbered = false }: TextCardsProps): ReactE
                 <p className="mb-3 font-mono text-muted-foreground" aria-hidden="true">
                   {index + 1}
                 </p>
+              )}
+              {isComingSoon && (
+                <div className="mb-2">
+                  <ComingSoon />
+                </div>
               )}
               <h3 className="text-base font-semibold">{title}</h3>
               <p className="mt-2 text-muted-foreground">{text}</p>

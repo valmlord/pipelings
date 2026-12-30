@@ -50,7 +50,7 @@ An empty migration has no imports: add `import sqlalchemy as sa` and `from alemb
 
 ## The landing page
 
-`web/` is a single static page built with React, TypeScript, Vite, Tailwind CSS and shadcn/ui. It explains the five steps (Plan, Build, Test, Review, Ship) and the team sizes. The install commands and cabinet buttons on it are marked "Coming soon".
+`web/` is a single static page built with React, TypeScript, Vite, Tailwind CSS and shadcn/ui. It shows how to install the plugin and explains the five steps (Plan, Test, Build, Review, Ship) and the team sizes. The cabinet, the statistics and the Quick and Enterprise sizes do not exist yet and are marked "Coming soon".
 
 `deploy/` holds the container that serves the page, and the scripts that ship it.
 

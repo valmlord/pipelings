@@ -2,20 +2,21 @@ import { useRef, type ReactElement } from "react"
 
 import { Pipeling } from "../pipeling/pipeling.tsx"
 import type { RoleId } from "../pipeling/roles.ts"
-import { ComingSoon } from "./coming-soon.tsx"
 
 const HERO_ROLES: readonly RoleId[] = [
   "architect",
-  "backendCoder",
   "tester",
+  "backendCoder",
   "behaviorJudge",
   "committer",
 ]
 
-// Placeholders: the plugin is not published yet.
-const INSTALL_LINES = [
-  "/plugin marketplace add <your-pipeline>",
-  "/plugin install pipelings@pipelings",
+const INSTALL_STEPS = [
+  {
+    label: "In Claude Code:",
+    commands: ["/plugin marketplace add valmlord/pipelings", "/plugin install pipelings@pipelings"],
+  },
+  { label: "Then, once in each repository:", commands: ["/pipelings:setup"] },
 ]
 
 export function Hero(): ReactElement {
@@ -36,17 +37,19 @@ export function Hero(): ReactElement {
           A small team that keeps your AI coder honest
         </h1>
         <p className="mt-6 text-lg text-body">
-          Pipelings turns one coding agent into a pipeline: someone plans, someone builds,
-          someone tests, and strict judges decide if the work ships. Pick a team size, install
-          it in Claude Code with two lines.
+          Pipelings turns one coding agent into a pipeline: someone plans, someone tests,
+          someone builds, and strict judges decide if the work ships. Install it in Claude Code
+          with two commands, then set it up once in each repository.
         </p>
-        <div className="mt-8 w-full max-w-xl rounded-xl bg-primary text-left text-primary-foreground">
-          <div className="flex justify-end px-3 pt-3">
-            <ComingSoon />
-          </div>
-          <pre className="overflow-x-auto px-4 pt-2 pb-4 font-mono text-sm leading-7">
-            <code>{INSTALL_LINES.join("\n")}</code>
-          </pre>
+        <div className="mt-8 w-full max-w-xl space-y-4 rounded-xl bg-primary py-4 text-left text-primary-foreground">
+          {INSTALL_STEPS.map(({ label, commands }) => (
+            <div key={label}>
+              <p className="px-4 text-sm text-primary-foreground/70">{label}</p>
+              <pre className="overflow-x-auto px-4 pt-1 font-mono text-xs leading-7 sm:text-sm">
+                <code>{commands.join("\n")}</code>
+              </pre>
+            </div>
+          ))}
         </div>
         <p className="mt-4 text-sm text-muted-foreground">
           Works inside your existing project. Nothing is committed to your repository.
