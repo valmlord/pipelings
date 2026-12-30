@@ -5,8 +5,8 @@ import { TextCards } from "./text-cards.tsx"
 
 const POINTS = [
   {
-    title: "Your code stays on your machine",
-    text: "The cabinet receives numbers and stage names only. No code, no task text, no file names.",
+    title: "The plugin itself sends nothing",
+    text: "Settings, plans and lessons are kept in a folder on your machine. The cabinet is coming soon: it will receive numbers and stage names only. No code, no task text, no file names.",
   },
   {
     title: "Today: Claude Code",
@@ -14,7 +14,7 @@ const POINTS = [
   },
   {
     title: "Next: other tools",
-    text: "The pipeline description is tool-neutral. Adapters for other coding agents come after the first release.",
+    text: "Today Pipelings works only in Claude Code. Adapters for other coding agents are planned.",
   },
 ]
 

@@ -6,7 +6,7 @@ import { Section } from "./section.tsx"
 const RULES = [
   {
     title: "No code before a plan",
-    text: "In bigger pipelines the Build step stays locked until the Architect has written the plan.",
+    text: "For a feature, the Build step stays locked until the Architect has written a plan and both judges have passed it.",
   },
   {
     title: "Judges did not write the code",
@@ -14,11 +14,11 @@ const RULES = [
   },
   {
     title: "A rejected task goes back",
-    text: "If one judge says no, the task returns to Build with the reason attached.",
+    text: "If one judge says no, the task goes back with the reason attached: code returns to Build, a feature's plan returns to Plan.",
   },
   {
     title: "You make the final commit",
-    text: "The pipeline prepares the commit and the pull request text. Pushing stays in your hands.",
+    text: "The pipeline runs your project's checks, then prepares a commit script and the pull request text. Running the script and pushing stay in your hands.",
   },
 ]
 

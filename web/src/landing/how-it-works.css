@@ -56,7 +56,7 @@
   }
 }
 
-/* Stops: Plan 10%, Build 30%, Test 50%, Review 70%, Ship 90%.
+/* Stops: Plan 10%, Test 30%, Build 50%, Review 70%, Ship 90%.
    From Review the task is sent back to Build once. */
 @keyframes tube-travel {
   0% {
@@ -85,12 +85,10 @@
   }
   67%,
   70% {
-    transform: translateX(30%);
-  }
-  78% {
     transform: translateX(50%);
   }
-  85% {
+  78%,
+  84% {
     transform: translateX(70%);
   }
   92% {
@@ -120,14 +118,14 @@
 
 @keyframes stage-build {
   0%,
-  21%,
-  24%,
+  32%,
+  35%,
   67%,
   70%,
   100% {
     transform: translateY(0);
   }
-  22.5%,
+  33.5%,
   68.5% {
     transform: translateY(-10px);
   }
@@ -135,15 +133,12 @@
 
 @keyframes stage-test {
   0%,
-  32%,
-  35%,
-  76.5%,
-  79.5%,
+  21%,
+  24%,
   100% {
     transform: translateY(0);
   }
-  33.5%,
-  78% {
+  22.5% {
     transform: translateY(-10px);
   }
 }
@@ -153,8 +148,8 @@
   0%,
   43%,
   58%,
-  83.5%,
-  86.5%,
+  79.5%,
+  82.5%,
   100% {
     transform: translate(0, 0);
   }
@@ -168,7 +163,7 @@
   55% {
     transform: translate(5px, 0);
   }
-  85% {
+  81% {
     transform: translate(0, -10px);
   }
 }

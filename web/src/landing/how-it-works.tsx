@@ -14,15 +14,19 @@ interface Step {
 }
 
 const STEPS: readonly Step[] = [
-  { stage: "plan", text: "Decide what to build before any code.", roles: ["architect"] },
+  {
+    stage: "plan",
+    text: "Decide what to build. Judges check the plan before any code.",
+    roles: ["architect"],
+  },
+  { stage: "test", text: "Write a failing test before the code.", roles: ["tester"] },
   { stage: "build", text: "Write the code for the task.", roles: ["backendCoder", "frontendCoder"] },
-  { stage: "test", text: "Prove it works, find what broke.", roles: ["tester"] },
   {
     stage: "review",
     text: "Judges pass the work or send it back.",
     roles: ["behaviorJudge", "securityJudge"],
   },
-  { stage: "ship", text: "Prepare the commit and the pull request.", roles: ["committer"] },
+  { stage: "ship", text: "Prepare a commit script and the pull request text.", roles: ["committer"] },
 ]
 
 export function HowItWorks(): ReactElement {
@@ -30,8 +34,8 @@ export function HowItWorks(): ReactElement {
     <Section
       id="how-it-works"
       eyebrow="How it works"
-      title="Every task travels the same road"
-      lead="A task moves through five steps. Each step belongs to a pipeling with one job, and the task cannot jump ahead."
+      title="One road, three places to join it"
+      lead="A feature goes through all five steps. A bug starts at Test, a small fix starts at Build. Each step has its own pipelings, and from there the task cannot jump ahead."
     >
       <div className="tube" aria-hidden="true">
         <div className="tube-track">
