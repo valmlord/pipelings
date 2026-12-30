@@ -10,12 +10,12 @@ from sqlalchemy.ext.asyncio import create_async_engine
 ALEMBIC_INI = Path(__file__).parents[1] / "alembic.ini"
 
 
-def run_sql(url: str, statement: str, **parameters: object) -> list[tuple[object, ...]]:
+def run_sql(url: str, statement: str) -> list[tuple[object, ...]]:
     async def run() -> list[tuple[object, ...]]:
         engine = create_async_engine(url, isolation_level="AUTOCOMMIT")
         try:
             async with engine.connect() as connection:
-                result = await connection.execute(text(statement), parameters)
+                result = await connection.execute(text(statement))
                 return [tuple(row) for row in result] if result.returns_rows else []
         finally:
             await engine.dispose()

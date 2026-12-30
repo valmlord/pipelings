@@ -41,8 +41,8 @@ NOT_SIGNED_IN = "Not signed in."
 CROSS_ORIGIN = "Cross-origin requests are not allowed."
 DATABASE_FAILED = "The sign-in failed on our side. Try again."
 
-# A path on this site: one leading "/", not followed by another "/", and no backslash, space,
-# control or non-ASCII character, any of which could turn it into an address elsewhere.
+# A path on this site. A second leading "/" names another host, and a backslash is read as "/".
+# Spaces, control and non-ASCII characters have no place unescaped in a URL path.
 ReturnPath = Annotated[
     str,
     StringConstraints(

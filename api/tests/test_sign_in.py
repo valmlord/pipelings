@@ -316,7 +316,6 @@ def test_parallel_first_sign_ins_of_one_person_give_one_user(
     ("query", "status", "detail"),
     [
         pytest.param({"error": "access_denied"}, 403, CANCELLED, id="access-denied"),
-        # With a code GitHub would accept, so that only the error can refuse it.
         pytest.param({"error": "application_suspended"}, 400, NOT_ACCEPTED, id="other-error"),
     ],
 )
@@ -329,10 +328,8 @@ def test_refuses_a_callback_that_reports_an_error(
     detail: str,
 ) -> None:
     def add_error(parts: list[str], code: str, state: str) -> tuple[str, dict[str, str]]:
-        sent = {**query, "state": state}
-        if query["error"] != "access_denied":
-            sent["code"] = code
-        return ".".join(parts), sent
+        # With a code GitHub would accept, so that only the error can refuse the callback.
+        return ".".join(parts), {**query, "code": code, "state": state}
 
     response = call_back_with(client, github, add_error)
 
