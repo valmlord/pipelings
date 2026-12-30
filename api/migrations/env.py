@@ -4,11 +4,14 @@ from alembic import context
 from sqlalchemy import Connection, pool
 from sqlalchemy.ext.asyncio import create_async_engine
 
+from app.models import Base
 from app.settings import Settings
 
 
 def run_migrations(connection: Connection) -> None:
-    context.configure(connection=connection, target_metadata=None)
+    context.configure(
+        connection=connection, target_metadata=Base.metadata, compare_server_default=True
+    )
     with context.begin_transaction():
         context.run_migrations()
 
