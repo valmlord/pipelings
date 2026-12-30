@@ -46,7 +46,8 @@ The guards that stop history writes and `.env` reads are not a sandbox: see [wha
 - [Settings](docs/settings.md)
 - [Updating, removing and moving a repository](docs/updating-and-removing.md)
 - [What the guards do not catch](docs/guard-limits.md)
-- [Development: checking the plugin, the API, the landing page, deploying](docs/development.md)
+- [The API: running it, settings, sign-in with GitHub](docs/api.md)
+- [Development: checking the plugin, the landing page, deploying](docs/development.md)
 
 ## In this repository
 
