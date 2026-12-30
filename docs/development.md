@@ -9,6 +9,45 @@ bash tests/plugin.test.sh
 bash tests/plugin-install.test.sh
 ```
 
+## The API
+
+`api/` is a FastAPI service backed by PostgreSQL. You only need Docker. `api.yml` checks it on pull requests and pushes to `main`.
+
+Start it, then ask for its health from a second terminal:
+
+```sh
+docker compose up
+curl -i http://127.0.0.1:8000/api/health
+```
+
+It answers 200, or 503 without the database. To see that, run `docker compose stop db`, and `docker compose start db` afterwards.
+
+After a code change or a new migration, run `docker compose up --build`: plain `up` does not rebuild.
+
+The four checks CI runs:
+
+```sh
+docker compose run --rm checks ruff check
+docker compose run --rm checks ruff format --check
+docker compose run --rm checks mypy
+docker compose run --rm checks pytest
+```
+
+To add a dependency:
+
+```sh
+docker compose run --rm checks uv add <package>
+docker compose build checks
+```
+
+To create a migration:
+
+```sh
+docker compose run --rm checks alembic revision -m "<what changes>"
+```
+
+An empty migration has no imports: add `import sqlalchemy as sa` and `from alembic import op` when filling it in. On Linux, files created through `checks` belong to root, so `chown` them.
+
 ## The landing page
 
 `web/` is a single static page built with React, TypeScript, Vite, Tailwind CSS and shadcn/ui. It explains the five steps (Plan, Build, Test, Review, Ship) and the team sizes. The install commands and cabinet buttons on it are marked "Coming soon".

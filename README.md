@@ -46,12 +46,13 @@ The guards that stop history writes and `.env` reads are not a sandbox: see [wha
 - [Settings](docs/settings.md)
 - [Updating, removing and moving a repository](docs/updating-and-removing.md)
 - [What the guards do not catch](docs/guard-limits.md)
-- [Development: checking the plugin, the landing page, deploying](docs/development.md)
+- [Development: checking the plugin, the API, the landing page, deploying](docs/development.md)
 
 ## In this repository
 
 - `plugin/` and `.claude-plugin/`: the plugin and the marketplace entry.
 - `tests/`: the plugin's tests.
+- `api/` and `compose.yaml`: the API.
 - `web/`: the landing page.
 - `deploy/`: serving and shipping the page.
 - `.github/workflows/`: CI.
