@@ -1,0 +1,39 @@
+name: pipelings-dev
+
+# Local values, not secrets: the database publishes no port and the API listens on loopback.
+x-environment: &environment
+  DATABASE_URL: postgresql+asyncpg://pipelings:pipelings@db:5432/pipelings
+
+services:
+  db:
+    image: postgres:18.7@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
+    environment:
+      POSTGRES_USER: pipelings
+      POSTGRES_PASSWORD: pipelings
+      POSTGRES_DB: pipelings
+    volumes: [db-data:/var/lib/postgresql]
+    healthcheck:
+      # Over TCP: during first-time setup the image runs a temporary server on the socket only.
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, pipelings, -d, pipelings]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+  migrate:
+    build: ./api
+    command: [alembic, upgrade, head]
+    environment: *environment
+    depends_on: { db: { condition: service_healthy } }
+  api:
+    build: ./api
+    environment: *environment
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on: { migrate: { condition: service_completed_successfully } }
+  checks:
+    profiles: [checks]
+    build: { context: ./api, target: checks }
+    volumes: [./api:/app]
+    environment: *environment
+    depends_on: { db: { condition: service_healthy } }
+
+volumes:
+  db-data:

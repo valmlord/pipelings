@@ -1,0 +1,21 @@
+name: api
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose run --rm checks ruff check
+      - run: docker compose run --rm checks ruff format --check
+      - run: docker compose run --rm checks mypy
+      - run: docker compose run --rm checks pytest
+      - run: docker compose up --detach
+      - run: curl --fail --silent --show-error --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:8000/api/health
