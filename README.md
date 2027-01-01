@@ -1,6 +1,6 @@
 # Pipelings
 
-A small team that keeps your AI coder honest. The idea is to turn one coding agent into a pipeline: someone plans, someone builds, someone tests, and strict judges decide if the work ships. It installs into Claude Code as a plugin.
+A small team that keeps your AI coder honest. The idea is to turn one coding agent into a pipeline: someone plans, someone tests, someone builds, and strict judges decide if the work ships. It installs into Claude Code as a plugin.
 
 The landing page's address is <https://pipelings.korshukovstepan.dev>.
 
